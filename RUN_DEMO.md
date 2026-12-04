@@ -1,6 +1,11 @@
 # Hướng dẫn chạy demo trên Windows
 
+> Tài liệu P8 chi tiết hơn: [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md), [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md) và [docs/P8_TEST_PLAN.md](docs/P8_TEST_PLAN.md).
+
 ## 1. Tạo môi trường
+
+`GET /api/ocr/status` được gọi khi mở UI nhưng không khởi tạo model. Khi PaddleOCR đã bật, trạng thái `pending` là bình thường trước extract đầu tiên; nếu thiếu package, API trả `unavailable` và warning rõ ràng thay vì lỗi 500.
+
 
 ```powershell
 cd C:\Users\ROG\idp-invoice-extraction
