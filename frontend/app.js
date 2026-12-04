@@ -80,9 +80,9 @@
     if (!chip) return;
     const engine = status.engine || {};
     if (status.use_paddle && engine.backend === "paddleocr") {
-      const device = engine.device === "gpu" ? "GPU (CUDA)" : "CPU";
+      const device = engine.device === "gpu" ? "GPU (CUDA)" : engine.device === "pending" ? "đang khởi tạo" : engine.device === "unavailable" ? "chưa sẵn sàng" : "CPU";
       chip.textContent = `OCR: PaddleOCR · ${device} · ${engine.lang || "vi"}`;
-      chip.className = "ocr-engine-chip online";
+      chip.className = `ocr-engine-chip ${engine.device === "unavailable" ? "offline" : engine.device === "pending" ? "pending" : "online"}`;
     } else if (status.use_paddle) {
       chip.textContent = "OCR: đang khởi tạo model…";
       chip.className = "ocr-engine-chip pending";

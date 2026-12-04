@@ -32,6 +32,7 @@ idp-invoice-extraction/
 ├── evaluation/benchmark_manifest.json
 ├── evaluation/benchmark_runner.py
 ├── dashboard.py                  # Streamlit dashboard P7
+├── docs/                         # Kiến trúc, API, setup, demo và test plan P8
 ├── frontend/{index.html,app.js,styles.css}
 ├── notebooks/train_finetune_guide.ipynb
 ├── data/uploads/       # ảnh upload, tạo tự động
@@ -147,6 +148,20 @@ streamlit run dashboard.py
 ```
 
 Dashboard đọc các file `evaluation/benchmarks/benchmark_*.json` (artifact sinh lại, không commit), hiển thị KPI, so sánh strategy, category/field/fixture, latency và leakage/provenance. Kết quả đã đo trên máy phát triển ngày **27/11/2026**: holdout 7 mẫu có OCR+KIE field accuracy **82.86%**, Entity F1 **79.21%**; toàn bộ 11 mẫu field accuracy **89.09%**, Entity F1 **88.27%**. Đây là KIE replay từ token dump, chưa phải benchmark live công bằng giữa ba strategy.
+
+## P8 — Kiểm thử cuối, tối ưu và tài liệu
+
+P8 đã khóa lại bộ kiểm thử backend, smoke test API/dashboard, xử lý lỗi OCR status khi dependency tùy chọn chưa cài và hoàn thiện tài liệu:
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): kiến trúc và giới hạn thiết kế.
+- [docs/API.md](docs/API.md): endpoint, request/response và lỗi thường gặp.
+- [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md): thiết lập Windows 11, venv OCR và venv VLM.
+- [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md): kịch bản demo từng bước.
+- [docs/P8_TEST_PLAN.md](docs/P8_TEST_PLAN.md): kết quả test tự động và bảng test case Web/Demo để kiểm tra lại.
+
+Kết quả chạy trong workspace ngày **04/12/2026**: `pytest -q` → **74 passed**; compileall và `git diff --check` pass. Dashboard Streamlit 1.67.0 khởi động qua agent API, render không exception. API offline smoke test đã đi qua extract sidecar → lưu DB → review → duplicate lookup → CSV/XLSX → delete. Workspace này chưa có PaddlePaddle/Playwright/Chromium, do đó không ghi nhận thêm benchmark GPU hoặc screenshot browser mới; số liệu RTX 5060 8GB trong báo cáo vẫn là số liệu lịch sử đã ghi ở P4/P7.
+
+> Lưu ý: benchmark P7 mặc định là replay từ OCR token dumps thật. VLM/Hybrid được đánh dấu `unavailable` nếu manifest thiếu ảnh gốc; không dùng các dòng đó để kết luận accuracy live.
 
 ## Evaluation
 

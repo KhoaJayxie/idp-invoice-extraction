@@ -115,6 +115,19 @@ def test_duplicate_override_requires_reason(client):
     assert duplicate.status_code == 422
 
 
+def test_ocr_status_does_not_warm_up_when_optional_paddle_is_missing(client, monkeypatch):
+    from backend.app.api import routes
+
+    monkeypatch.setattr(routes.settings, "use_paddle", True)
+    monkeypatch.setattr(routes.importlib.util, "find_spec", lambda name: None)
+    response = client.get("/api/ocr/status")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["engine"]["backend"] == "paddleocr"
+    assert body["engine"]["device"] == "unavailable"
+    assert "paddle" in body["warning"]
+
+
 def test_extract_returns_503_in_strict_real_mode_without_engine(client, monkeypatch):
     from backend.app.api import routes
 

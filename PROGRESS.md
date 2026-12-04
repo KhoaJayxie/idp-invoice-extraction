@@ -1,7 +1,49 @@
 # PROGRESS — Vietnamese Invoice IDP V2
 
-> Nhật ký tiến độ cho đồ án. Cập nhật lần cuối: **27/11/2026 (P7 Benchmark & Dashboard)**.
+> Nhật ký tiến độ cho đồ án. Cập nhật lần cuối: **04/12/2026 (P8 Final Testing, Optimization & Documentation)**.
 > Mục đích: lần sau mở lại dự án là nắm ngay được đã làm gì, sửa ở đâu, số liệu ra sao và việc gì còn lại.
+
+## 0h. Cập nhật 04/12/2026 — P8: Final Testing, Optimization & Documentation
+
+**Trạng thái: HOÀN TẤT P8 trong phạm vi môi trường hiện có.** P8 đã chạy lại full backend suite, compile/static checks, benchmark replay, dashboard agent smoke và API offline smoke; sửa lỗi `/api/ocr/status` bị 500 khi `.env` bật PaddleOCR nhưng venv thiếu package; bổ sung tài liệu kiến trúc/API/setup/demo/test plan. Không giả lập benchmark GPU hoặc browser pixel E2E khi workspace không có PaddlePaddle/Chromium/Playwright.
+
+### Kết quả kiểm thử thực tế
+
+- `python -m pytest -q` → **74 passed**; sau khi thêm `asyncio_default_fixture_loop_scope = function` đã hết warning cấu hình pytest-asyncio. Cảnh báo còn lại từ FastAPI/Starlette về `httpx` deprecation là dependency upstream.
+- `python -m compileall -q backend evaluation scripts dashboard.py` → pass; `git diff --check` → pass.
+- P7 holdout replay chạy lại với `--split test --repeats 3`: OCR+KIE 7 mẫu, field accuracy **82,86%**, Entity F1 **79,21%**, exact match **14,29%**; VLM/Hybrid `unavailable` đúng provenance vì manifest chỉ có OCR token dumps, không có ảnh gốc đủ cho live visual pipeline.
+- Streamlit **1.67.0** global environment: dashboard start được bằng agent API, snapshot `ready`, không có exception, render 5 KPI, strategy/category controls, dataframe và chart.
+- API offline smoke: `/health`, `/api/ocr/status`, extract sidecar ảnh thật, tạo invoice, stats, duplicate endpoint, review REJECTED, CSV/XLSX export và DELETE đều pass.
+- `scripts/check_gpu_env.py` trong `.venv` hiện tại thấy NVIDIA driver nhưng **PaddlePaddle import failed**. Vì vậy không ghi nhận benchmark GPU mới trong P8; các số liệu RTX 5060 8GB trong P4/P7 vẫn được giữ nguyên là số liệu lịch sử đã chạy trước đó.
+- Workspace không có Node/Chromium/Playwright nên chưa chạy screenshot/pixel-level browser E2E. Bảng test manual để người dùng tự kiểm tra nằm ở [docs/P8_TEST_PLAN.md](docs/P8_TEST_PLAN.md).
+
+### Sửa và tối ưu P8
+
+- [backend/app/api/routes.py](backend/app/api/routes.py): thêm `_ocr_status_without_warmup()`. Status endpoint không còn gọi `_get_pipeline()`/khởi tạo PaddleOCR; báo `pending` hoặc `unavailable` và warning rõ ràng, còn model load lazy ở extract đầu tiên.
+- [frontend/app.js](frontend/app.js): hiển thị đúng chip `PaddleOCR · đang khởi tạo/chưa sẵn sàng` thay vì gom mọi trạng thái không-GPU thành CPU.
+- [backend/tests/test_api.py](backend/tests/test_api.py): regression test status khi optional Paddle dependency thiếu.
+- [scripts/compare_kie.py](scripts/compare_kie.py): ép stdout UTF-8 để script chạy được trên Windows console CP1252 với ký tự `→`/tiếng Việt.
+- [pytest.ini](pytest.ini): đặt fixture loop scope rõ ràng cho pytest-asyncio.
+- Xóa/không đưa thêm artifact benchmark P8 vào git; các JSON trong `evaluation/benchmarks/` vẫn là artifact sinh lại và bị ignore.
+
+### Tài liệu P8
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): kiến trúc, data flow, strategy và giới hạn.
+- [docs/API.md](docs/API.md): API reference.
+- [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md): hai venv, CUDA/OCR và local VLM.
+- [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md): demo guide cho presentation.
+- [docs/P8_TEST_PLAN.md](docs/P8_TEST_PLAN.md): test result và bảng test case tự động/manual tiếng Việt.
+- README/RUN_DEMO liên kết tài liệu mới và nêu rõ benchmark nào là live/replay.
+
+### Hạn chế còn lại sau P8
+
+1. VLM/Hybrid chưa có benchmark live độc lập trên cùng ảnh/ground truth; cần bổ sung image paths và chạy lại trên cùng máy/venv.
+2. Workspace hiện tại không có PaddlePaddle nên chưa thể tái đo OCR GPU trong P8; số liệu RTX 5060 8GB là số liệu lịch sử cần tái xác minh khi dựng đúng GPU venv.
+3. Chưa có browser E2E pixel-level trong repo vì thiếu Chromium/Playwright/Node; cần chạy checklist manual hoặc bổ sung runner ở môi trường presentation.
+4. Chưa có authentication/reviewer identity; `Float` trong DB; additive SQLite migration chưa phải Alembic; duplicate heuristic vẫn có false positive/negative.
+5. Bbox của trường VLM-only chưa có tọa độ OCR; ảnh mờ/cong/nghiêng và OCR dấu tiếng Việt vẫn là giới hạn chất lượng.
+
+---
 
 ## 0g. Cập nhật 27/11/2026 — P7: Benchmark reproducible & dashboard
 
