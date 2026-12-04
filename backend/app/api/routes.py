@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 from functools import lru_cache
+import importlib.util
 from typing import Literal
 from uuid import uuid4
 
@@ -431,24 +432,54 @@ def uploaded_image(filename: str):
     return FileResponse(candidate)
 
 
+def _ocr_status_without_warmup() -> tuple[dict, str | None]:
+    """Describe OCR readiness without constructing a model or loading weights.
+
+    The status endpoint is called by the browser as soon as the page opens.
+    Constructing ``HeuristicPipeline`` here would initialize PaddleOCR and make
+    a missing optional dependency look like an HTTP 500. Actual model loading
+    remains lazy and is still performed by the extraction pipeline.
+    """
+    if not settings.use_paddle:
+        return {
+            "backend": "sidecar",
+            "device": "n/a",
+            "lang": settings.paddle_lang,
+            "strict": settings.ocr_strict,
+        }, None
+
+    missing = []
+    for module_name in ("paddle", "paddleocr"):
+        try:
+            if importlib.util.find_spec(module_name) is None:
+                missing.append(module_name)
+        except (ImportError, ValueError):
+            missing.append(module_name)
+    engine = {
+        "backend": "paddleocr",
+        "device": "unavailable" if missing else "pending",
+        "lang": settings.paddle_lang,
+        "ocr_version": settings.paddle_ocr_version,
+        "model_size": settings.paddle_model_size,
+        "strict": settings.ocr_strict,
+        "configured": True,
+    }
+    if missing:
+        return engine, f"Thiếu dependency OCR tùy chọn: {', '.join(missing)}"
+    return engine, "Model PaddleOCR sẽ được khởi tạo ở lần extract đầu tiên."
+
+
 @router.get("/ocr/status")
 def ocr_status() -> dict:
-    """Report the configured OCR engine without forcing model warm-up.
-
-    When PaddleOCR is enabled the first call may take tens of seconds while
-    models initialize; the response distinguishes that state clearly so the
-    UI can explain why extraction is slower on the first run. The VLM block
-    reports hybrid-fallback readiness (cheap checks only — never loads the
-    model).
-    """
-    detector = _get_pipeline("heuristic").detector  # type: ignore[attr-defined]
+    """Report OCR/VLM readiness without forcing model warm-up."""
+    engine, warning = _ocr_status_without_warmup()
     vlm_available, vlm_reason = _hybrid_vlm_readiness()
     return {
         "use_paddle": settings.use_paddle,
         "use_vietocr": settings.use_vietocr,
         "strict": settings.ocr_strict,
-        "engine": detector.status(),
-        "warning": detector.backend_warning,
+        "engine": engine,
+        "warning": warning,
         "vlm_provider": settings.vlm_provider,
         "vlm_local_model": settings.vlm_local_model,
         "vlm_available": vlm_available,
