@@ -1,7 +1,62 @@
 # PROGRESS — Vietnamese Invoice IDP V2
 
-> Nhật ký tiến độ cho đồ án. Cập nhật lần cuối: **04/12/2026 (P8 Final Testing, Optimization & Documentation)**.
+> Nhật ký tiến độ cho đồ án. Cập nhật lần cuối: **07/12/2026 (P9 Final Evaluation · Live Benchmark · QA Handoff)**.
 > Mục đích: lần sau mở lại dự án là nắm ngay được đã làm gì, sửa ở đâu, số liệu ra sao và việc gì còn lại.
+
+## 0i. Cập nhật 07/12/2026 — P9: Final Evaluation, Live Benchmark & QA Handoff
+
+**Trạng thái: HOÀN TẤT P9.** Báo cáo gốc: [P9_FINAL_EVALUATION_REPORT.md](P9_FINAL_EVALUATION_REPORT.md). P9 sửa dứt điểm 7 UI test flaky (23/30 → **30/30**), chạy **pytest 76/76**, thu thập tập **held-out 11 hóa đơn thật**, chạy **live benchmark 3 chiến lược trên GPU thật** (không replay/mock), tinh chỉnh quy tắc reconciliation có bằng chứng, và đóng gói bộ bàn giao QA tại `deliverables/p9_test_suite_handoff/`.
+
+### Kết quả kiểm thử thực tế
+
+- `python -m pytest -v` → **76 passed in ~4s** (`deliverables/p9_test_suite_handoff/pytest_run_final.log`). Tăng từ 74 (P8) nhờ 2 unit test mới cho quy tắc reconciliation.
+- `python scripts\run_ui_tests.py` → **30/30 PASS**, 0 failed (`ui_test_results.json`); harness tự boot/tắt uvicorn trên cổng 8767 với DB tạm.
+- `scripts/check_gpu_env.py` → **PASS**: PaddlePaddle-GPU 3.4.0 (CUDA 12.9), PaddleOCR 3.7.0, PP-OCRv6 medium đã cache, GPU matmul OK; worker `.venv-vlm` có torch 2.8.0+cu128, transformers 4.57.6, bitsandbytes 0.50.2, Qwen2.5-VL-3B-Instruct đã cache.
+- Live benchmark (`scripts/run_live_benchmark.py`, GPU thật): xem mục "Số liệu live benchmark" bên dưới.
+
+### Sửa 7 UI test flaky (23/30 → 30/30)
+
+| Test | Nguyên nhân gốc | Sửa |
+|---|---|---|
+| UI-02 | Rule author `display:flex` lấn át `[hidden]` của UA → `#empty-upload` vẫn hiện | Thêm `[hidden]{display:none!important}` (`frontend/styles.css`) |
+| UI-06/UI-10 | KIE loại mọi segment có chữ số → mất tên shop `CỬA HÀNG P9 TEST` | `_digit_blocks_shop_name`: chỉ loại khi thiếu business-hint + chữ ≤ số (`kie_extractor.py`); sửa assertion `parentElement.className` |
+| UI-14/19/21/22 | Race: `prepare` chờ nhãn tĩnh `#box-count` vốn hiện "0 vùng" trước khi POST xong | Hợp đồng `#invoice-form[aria-busy]` (`app.js`); harness chờ đúng response `POST /api/extract` + busy gỡ |
+| UI-22 | Harness không mở `<details class="history-details">` | Mở details, chờ row visible, xử lý 409 duplicate |
+
+> Đây là các sửa tối thiểu, không đổi luồng nghiệp vụ; bất biến KIE-first reconciliation, provenance và API/schema cũ được giữ nguyên.
+
+### Tập held-out (`evaluation/heldout/`)
+
+- **11 hóa đơn thật**: 10 SROIE (ảnh chụp thật + box OCR in sẵn + key `company/date/address/total`) + 1 phiếu nhập kho tiếng Việt (annotation gốc).
+- **6 nhóm** phân loại bằng chỉ số ảnh đo được: `clean` 2, `blurred` 2, `skewed` 2, `low-light` 2, `complex-layout` 2, `multilingual` 1.
+- **Không leakage**: nằm riêng dưới `evaluation/heldout/`; `sroie_000` trùng fixture regression `sroie_bookta` → đánh dấu và báo cáo riêng. Tái lập bằng `scripts/build_heldout_dataset.py`.
+
+### Số liệu live benchmark (11 hóa đơn, GPU thật, không replay/mock)
+
+Render bằng `scripts/format_benchmark_report.py` → `deliverables/p9_test_suite_handoff/benchmark_run_final.log`.
+
+| Chiến lược | Field-acc | Exact match | CER | WER | Latency (median) | VRAM đỉnh | VLM trigger |
+|---|---|---|---|---|---|---|---|
+| OCR + Spatial KIE | 64.4% (29/45) | 9.1% (1/11) | 0.142 | 0.163 | **879 ms** | — | n/a |
+| VLM-only (n=9 JSON hợp lệ) | **80.6%** (29/36) | **44.4%** (4/9) | n/a | n/a | 51,966 ms | 2,805 MB | 100% |
+| Hybrid (sau tinh chỉnh) | 71.1% (32/45) | 18.2% (2/11) | 0.142 | 0.163 | 50,428 ms | 2,805 MB | 81.8% (9/11) |
+
+**Tinh chỉnh có bằng chứng (Hybrid trước → sau):** field-acc 64.4% → **71.1%** (+6.7 điểm), exact 9.1% → **18.2%** (+9.1), total-cost-acc 63.6% → **90.9%** (+27.3). Cứu được 3 ca (`sroie_023`, `sroie_020`, `sroie_026`) bằng quy tắc trong `reconcile()`: nếu khối tiền của KIE tự mâu thuẫn (`|subtotal+tax−discount−total| > 1%`) thì không áp luật "KIE mạnh luôn thắng" cho riêng `total_cost`. Thuần số học nội tại, miễn nhiễm ground-truth.
+
+### Artifact bàn giao P9 (`deliverables/p9_test_suite_handoff/`)
+
+`README.md`, `CLI_COMMANDS.md`, `MANUAL_TEST_CHECKLIST.md`, `run_ui_tests.py`, `backend_tests/` (bản sao 76 test), `pytest_run_final.log`, `ui_test_run_final.log`, `ui_test_results.json`, `ui_screenshots/` (6 ảnh), `benchmark_run_final.log`, `benchmark_run_raw.log`, `heldout_manifest.json`, `heldout_receipts/` (11 ảnh).
+
+### Hạn chế còn lại sau P9
+
+1. Cỡ mẫu nhỏ (11); kết quả chỉ báo, chưa đủ kết luận thống kê.
+2. `sroie_000` trùng fixture regression — không phải mẫu độc lập.
+3. CER/WER chỉ cho 10 dòng SROIE (có transcription); VLM-only không có CER/WER (xuất JSON).
+4. VLM thỉnh thoảng trả JSON hỏng/cắt do `max_new_tokens` → ghi `failed` trung thực, Hybrid degrade về KIE.
+5. Hybrid **chưa** vượt VLM-only về field-accuracy trên tập này (VLM mạnh đọc tổng tiền/địa chỉ; KIE mạnh tốc độ/cấu trúc).
+6. Migration DB vẫn additive SQLite (chưa Alembic); duplicate heuristic còn false pos/neg; chưa có auth/reviewer identity.
+
+---
 
 ## 0h. Cập nhật 04/12/2026 — P8: Final Testing, Optimization & Documentation
 

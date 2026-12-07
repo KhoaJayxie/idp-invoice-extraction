@@ -1,5 +1,7 @@
 # P8 test plan và kết quả
 
+> **Đã được P9 (07/12/2026) kế tiếp.** Tài liệu này giữ nguyên bản ghi lịch sử P8. Các cập nhật P9: backend **76/76 passed** (thêm 2 test reconciliation), **UI browser E2E 30/30 PASS** (đã có Playwright/Chromium — khắc phục 7 test flaky), **live benchmark 3 chế độ** trên 11 hóa đơn held-out trên GPU thật. Báo cáo và checklist nghiệm thu mới nhất: [P9_FINAL_EVALUATION_REPORT.md](../P9_FINAL_EVALUATION_REPORT.md) và [MANUAL_TEST_CHECKLIST.md](../deliverables/p9_test_suite_handoff/MANUAL_TEST_CHECKLIST.md). Các mục "Chưa chạy browser" và "74 passed" bên dưới phản ánh đúng trạng thái P8 tại thời điểm đó.
+
 Ngày kiểm tra: 04/12/2026 trong workspace hiện tại. Các kết quả dưới đây chỉ ghi những gì đã chạy, không suy diễn thành benchmark GPU khi môi trường không có Paddle.
 
 ## Tóm tắt tự động

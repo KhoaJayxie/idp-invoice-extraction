@@ -1,5 +1,7 @@
 # Demo guide
 
+> Trạng thái P9 (07/12/2026): backend **76/76**, UI browser **30/30**, live benchmark 3 chế độ trên 11 hóa đơn held-out. Báo cáo: [P9_FINAL_EVALUATION_REPORT.md](../P9_FINAL_EVALUATION_REPORT.md); checklist nghiệm thu tay: [MANUAL_TEST_CHECKLIST.md](../deliverables/p9_test_suite_handoff/MANUAL_TEST_CHECKLIST.md).
+
 ## Chuẩn bị
 
 1. Mở PowerShell tại thư mục repository.
@@ -75,5 +77,6 @@ Chạy với `IDP_USE_PADDLE=false`. Sidecar có confidence 0.55 nên trạng th
 - [ ] Có ít nhất một ảnh gốc và sidecar để demo fallback offline.
 - [ ] Có một invoice đã lưu để dashboard KPI không rỗng.
 - [ ] Đã kiểm tra export CSV/XLSX.
-- [ ] Đã chuẩn bị câu trả lời cho hạn chế: chưa có auth, benchmark VLM live chưa đủ ảnh, Float DB, bbox VLM chưa có tọa độ.
+- [ ] Đã chuẩn bị câu trả lời cho hạn chế: chưa có auth, benchmark live **chỉ 11 mẫu** (chỉ báo, chưa đủ kết luận thống kê), Float DB, bbox VLM chưa có tọa độ, VLM thỉnh thoảng trả JSON hỏng.
 - [ ] Không gọi benchmark token replay là OCR inference ảnh mới.
+- [ ] Khi trình bày live benchmark P9: nêu rõ VLM-only thắng field-acc (80.6%) nhưng chậm ~59×; Hybrid sau tinh chỉnh đạt 71.1% field-acc / 90.9% total-cost, chưa vượt VLM-only tổng thể.

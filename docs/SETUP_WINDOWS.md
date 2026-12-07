@@ -19,6 +19,8 @@ python -m pytest -q
 python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
+Kết quả kỳ vọng (P9, 07/12/2026): `pytest` → **76 passed** (~4 s). Bộ test tự pin OCR offline và DB tạm nên không phụ thuộc `.env` hay GPU của máy.
+
 Copy `.env.example` thành `.env` khi cần cấu hình lâu dài. Không commit `.env`.
 
 ## 2. OCR GPU trên RTX 5060 8GB
@@ -86,7 +88,22 @@ python scripts\benchmark_evaluation.py --split test --repeats 3 --strategies ocr
 streamlit run dashboard.py
 ```
 
-P7 benchmark hiện dùng OCR token dumps đã capture. VLM/Hybrid sẽ là `unavailable` nếu manifest chưa có ảnh gốc và backend live; không được coi đó là điểm số VLM.
+P7 benchmark dùng OCR token dumps đã capture. VLM/Hybrid sẽ là `unavailable` nếu manifest chưa có ảnh gốc và backend live; không được coi đó là điểm số VLM.
+
+## 4b. Chạy kiểm thử UI & live benchmark (P9)
+
+```powershell
+# UI browser E2E: 30 Playwright test, tự boot/tắt server (cổng 8767), DB tạm
+python scripts\run_ui_tests.py
+
+# Live benchmark 3 chế độ trên 11 hóa đơn held-out (GPU thật, ~20–30 phút)
+$env:IDP_USE_PADDLE="true"; $env:IDP_OCR_STRICT="true"; $env:IDP_VLM_PROVIDER="local"
+$env:IDP_VLM_WORKER_PYTHON="C:\idp-invoice-extraction\.venv-vlm\Scripts\python.exe"
+python scripts\run_live_benchmark.py --out evaluation\benchmarks\benchmark_p9_live.json
+python scripts\format_benchmark_report.py --in evaluation\benchmarks\benchmark_p9_live.json --out deliverables\p9_test_suite_handoff\benchmark_run_final.log
+```
+
+Kết quả P9 (07/12/2026): UI **30/30 PASS**, backend **76/76 PASS**; xem [P9_FINAL_EVALUATION_REPORT.md](../P9_FINAL_EVALUATION_REPORT.md) cho bảng benchmark và phân tích lỗi.
 
 ## 5. Xử lý sự cố
 

@@ -31,8 +31,13 @@ idp-invoice-extraction/
 ├── evaluation/evaluate_metrics.py
 ├── evaluation/benchmark_manifest.json
 ├── evaluation/benchmark_runner.py
+├── evaluation/heldout/            # tập held-out P9 (11 hóa đơn thật) + manifest
+├── scripts/                       # check_gpu_env, benchmark_ocr, run_live_benchmark, run_ui_tests, ...
+├── deliverables/p9_test_suite_handoff/  # bộ bàn giao QA P9 (test, log, screenshot, checklist)
 ├── dashboard.py                  # Streamlit dashboard P7
-├── docs/                         # Kiến trúc, API, setup, demo và test plan P8
+├── P9_FINAL_EVALUATION_REPORT.md # báo cáo đánh giá cuối P9
+├── CLAUDE.md                     # tóm tắt ngữ cảnh cho agent/người tiếp nhận
+├── docs/                         # Kiến trúc, API, setup, demo và test plan
 ├── frontend/{index.html,app.js,styles.css}
 ├── notebooks/train_finetune_guide.ipynb
 ├── data/uploads/       # ảnh upload, tạo tự động
@@ -45,7 +50,7 @@ idp-invoice-extraction/
 ## Chạy nhanh trên Windows
 
 ```powershell
-cd C:\Users\ROG\idp-invoice-extraction
+cd C:\idp-invoice-extraction
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
@@ -69,8 +74,8 @@ copy .env.example .env                       # rồi đặt IDP_USE_PADDLE=true 
 ### Bật Hybrid VLM cục bộ (tùy chọn, P4 — venv riêng)
 
 ```powershell
-py -3.12 -m venv C:\Users\khoas\idp-invoice-extraction-main\.venv-vlm   # venv riêng: paddle và torch không chung process được
-C:\Users\khoas\idp-invoice-extraction-main\.venv-vlm\Scripts\Activate.ps1
+py -3.12 -m venv C:\idp-invoice-extraction\.venv-vlm   # venv riêng: paddle và torch không chung process được
+C:\idp-invoice-extraction\.venv-vlm\Scripts\Activate.ps1
 pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu128   # Blackwell sm_120
 pip install -r requirements-vlm.txt          # transformers + accelerate + bitsandbytes (4-bit)
 huggingface-cli download Qwen/Qwen2.5-VL-3B-Instruct   # ~7 GB, chạy 1 lần, cache dùng chung
@@ -157,11 +162,41 @@ P8 đã khóa lại bộ kiểm thử backend, smoke test API/dashboard, xử l�
 - [docs/API.md](docs/API.md): endpoint, request/response và lỗi thường gặp.
 - [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md): thiết lập Windows 11, venv OCR và venv VLM.
 - [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md): kịch bản demo từng bước.
-- [docs/P8_TEST_PLAN.md](docs/P8_TEST_PLAN.md): kết quả test tự động và bảng test case Web/Demo để kiểm tra lại.
+- [docs/P8_TEST_PLAN.md](docs/P8_TEST_PLAN.md): test result và bảng test case tự động/manual tiếng Việt (bản ghi lịch sử P8; P9 đã kế tiếp).
+- [CLAUDE.md](CLAUDE.md): tóm tắt ngữ cảnh dự án cho agent/người tiếp nhận.
 
 Kết quả chạy trong workspace ngày **04/12/2026**: `pytest -q` → **74 passed**; compileall và `git diff --check` pass. Dashboard Streamlit 1.67.0 khởi động qua agent API, render không exception. API offline smoke test đã đi qua extract sidecar → lưu DB → review → duplicate lookup → CSV/XLSX → delete. Workspace này chưa có PaddlePaddle/Playwright/Chromium, do đó không ghi nhận thêm benchmark GPU hoặc screenshot browser mới; số liệu RTX 5060 8GB trong báo cáo vẫn là số liệu lịch sử đã ghi ở P4/P7.
 
+> Ghi chú lịch sử: kết quả trên là của **P8** (04/12/2026). P9 (07/12/2026) sau đó đã bổ sung Paddle/Playwright và nâng lên **76 backend test** + **30 UI test** + live benchmark — xem mục P9 ngay dưới.
+
 > Lưu ý: benchmark P7 mặc định là replay từ OCR token dumps thật. VLM/Hybrid được đánh dấu `unavailable` nếu manifest thiếu ảnh gốc; không dùng các dòng đó để kết luận accuracy live.
+
+## P9 — Đánh giá cuối, live benchmark & bàn giao QA
+
+P9 hoàn tất trên môi trường GPU thật (RTX 5060 Ti 16 GB) ngày **07/12/2026**. Báo cáo đầy đủ: [P9_FINAL_EVALUATION_REPORT.md](P9_FINAL_EVALUATION_REPORT.md); bộ bàn giao QA: [deliverables/p9_test_suite_handoff/](deliverables/p9_test_suite_handoff/).
+
+- **Backend `pytest`: 76/76 PASS** (~4 s) — thêm 2 unit test cho quy tắc reconciliation so với P8 (74).
+- **UI browser E2E (Playwright): 30/30 PASS** (`scripts/run_ui_tests.py`); sửa dứt điểm 7 test flaky (23/30 → 30/30) bằng `[hidden]{display:none!important}`, `_digit_blocks_shop_name` và hợp đồng `#invoice-form[aria-busy]`.
+- **Live benchmark 3 chế độ** (`scripts/run_live_benchmark.py`, PaddleOCR GPU + Qwen2.5-VL local, không replay/mock) trên **11 hóa đơn held-out** (6 nhóm):
+
+| Chiến lược | Field-acc | Exact match | CER | WER | Latency (median) | VRAM đỉnh | VLM trigger |
+|---|---|---|---|---|---|---|---|
+| OCR + Spatial KIE | 64.4% (29/45) | 9.1% (1/11) | 0.142 | 0.163 | **879 ms** | — | n/a |
+| VLM-only (n=9) | **80.6%** (29/36) | **44.4%** (4/9) | n/a | n/a | 51,966 ms | 2,805 MB | 100% |
+| Hybrid (sau tinh chỉnh) | 71.1% (32/45) | 18.2% (2/11) | 0.142 | 0.163 | 50,428 ms | 2,805 MB | 81.8% (9/11) |
+
+**Kết luận có đo lường:** VLM-only dẫn đầu field-accuracy (đọc tổng tiền đúng 100%) nhưng chậm ~59×; OCR+KIE nhanh nhất với CER/WER tốt; Hybrid — sau quy tắc "khối tiền tự mâu thuẫn thì cho VLM lấn" trong `reconcile()` — nâng field-acc 64.4% → **71.1%**, exact 9.1% → 18.2%, total-cost 63.6% → **90.9%** trên cùng 11 mẫu, nhưng vẫn chưa vượt VLM-only tổng thể. `sroie_000` trùng fixture regression, báo cáo riêng; chi tiết hạn chế ở báo cáo P9 mục 8.
+
+```powershell
+# Backend
+.\.venv\Scripts\python.exe -m pytest -v
+# UI browser E2E (tự boot/tắt server, DB tạm)
+.\.venv\Scripts\python.exe scripts\run_ui_tests.py
+# Live benchmark 3 chế độ (GPU thật)
+$env:IDP_USE_PADDLE="true"; $env:IDP_OCR_STRICT="true"; $env:IDP_VLM_PROVIDER="local"
+$env:IDP_VLM_WORKER_PYTHON="C:\idp-invoice-extraction\.venv-vlm\Scripts\python.exe"
+.\.venv\Scripts\python.exe scripts\run_live_benchmark.py --out evaluation\benchmarks\benchmark_p9_live.json
+```
 
 ## Evaluation
 

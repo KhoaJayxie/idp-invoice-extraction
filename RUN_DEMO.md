@@ -1,6 +1,7 @@
 # Hướng dẫn chạy demo trên Windows
 
-> Tài liệu P8 chi tiết hơn: [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md), [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md) và [docs/P8_TEST_PLAN.md](docs/P8_TEST_PLAN.md).
+> Tài liệu P8/P9 chi tiết hơn: [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md), [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md) và [docs/P8_TEST_PLAN.md](docs/P8_TEST_PLAN.md).
+> Trạng thái P9 (07/12/2026): **pytest 76/76**, **UI Playwright 30/30**, **live benchmark 3 chế độ** — xem [P9_FINAL_EVALUATION_REPORT.md](P9_FINAL_EVALUATION_REPORT.md) và bộ bàn giao [deliverables/p9_test_suite_handoff/](deliverables/p9_test_suite_handoff/).
 
 ## 1. Tạo môi trường
 
@@ -8,7 +9,7 @@
 
 
 ```powershell
-cd C:\Users\ROG\idp-invoice-extraction
+cd C:\idp-invoice-extraction
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
@@ -125,15 +126,15 @@ Luồng đầy đủ: **Upload → Preprocessing → PaddleOCR GPU → Spatial K
 Windows không cho phép Paddle (cuDNN 9.9) và torch (cuDNN 9.10) chung một process — CUDA runtime DLL trùng tên sẽ làm bên import sau gãy. Vì vậy VLM chạy trong **venv + process riêng**:
 
 ```powershell
-py -3.12 -m venv C:\Users\khoas\idp-invoice-extraction-main\.venv-vlm
-C:\Users\khoas\idp-invoice-extraction-main\.venv-vlm\Scripts\Activate.ps1
+py -3.12 -m venv C:\idp-invoice-extraction\.venv-vlm
+C:\idp-invoice-extraction\.venv-vlm\Scripts\Activate.ps1
 pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu128   # Blackwell sm_120
 pip install -r requirements-vlm.txt                                          # transformers + bitsandbytes
 huggingface-cli download Qwen/Qwen2.5-VL-3B-Instruct                         # ~7 GB vào HF cache (dùng chung)
 deactivate
 ```
 
-Rồi trong `.env` (venv chính **không** cài torch): `IDP_VLM_PROVIDER=local` + `IDP_VLM_WORKER_PYTHON=C:\Users\khoas\idp-invoice-extraction-main\.venv-vlm\Scripts\python.exe`. Kiểm tra nhanh: chip "VLM dự phòng: sẵn sàng" trên UI hoặc `GET /api/ocr/status` → `vlm_available: true`. Adapter **không bao giờ tải model giữa request** — model phải có sẵn trong cache.
+Rồi trong `.env` (venv chính **không** cài torch): `IDP_VLM_PROVIDER=local` + `IDP_VLM_WORKER_PYTHON=C:\idp-invoice-extraction\.venv-vlm\Scripts\python.exe`. Kiểm tra nhanh: chip "VLM dự phòng: sẵn sàng" trên UI hoặc `GET /api/ocr/status` → `vlm_available: true`. Adapter **không bao giờ tải model giữa request** — model phải có sẵn trong cache.
 
 ### Cách chạy
 
@@ -158,6 +159,8 @@ Response thêm: `vlm_triggered`, `fallback_reasons`, `sources` (kie/vlm/kie+vlm)
 
 Paddle ~0.6 GB + Qwen 3B 4-bit (NF4 double-quant) ~2.5–3.5 GB + activation. OCR và VLM **chạy tuần tự** (không đồng thời). `IDP_VLM_MAX_PIXELS=1003520` (≈1 MP) giữ số visual token vừa phải; đặt `IDP_VLM_KEEP_LOADED=false` nếu cần nhả VRAM sau mỗi lần gọi. Lần gọi VLM đầu tiên sau khi khởi động sẽ load model (~10–30 s); các lần sau nhanh hơn nhiều.
 
+> **P9 (07/12/2026):** live benchmark 3 chiến lược chạy trên **RTX 5060 Ti 16 GB**, VRAM đỉnh Qwen 4-bit **2,805 MB**; latency median VLM-only ~52 s, Hybrid ~50 s, OCR+KIE **879 ms** (11 hóa đơn held-out). Số liệu và phân tích đầy đủ ở [P9_FINAL_EVALUATION_REPORT.md](P9_FINAL_EVALUATION_REPORT.md). Mục "RTX 5060 8 GB" ở trên là cấu hình laptop P4 lịch sử.
+
 ### Đánh giá Hybrid
 
 ```powershell
@@ -165,6 +168,15 @@ python scripts\evaluate_pipeline.py evaluation\fixtures\invoice_ground_truth.jso
 ```
 
 In thêm VLM fallback rate, VRAM peak/ảnh và ghi vào predictions JSONL. Baseline tham chiếu của OCR+KIE là **158/176 (89.8%)** trên 11 fixture KIE — không phải kết quả Hybrid.
+
+Đánh giá live 3 chế độ trên tập held-out P9:
+
+```powershell
+$env:IDP_USE_PADDLE="true"; $env:IDP_OCR_STRICT="true"; $env:IDP_VLM_PROVIDER="local"
+$env:IDP_VLM_WORKER_PYTHON="C:\idp-invoice-extraction\.venv-vlm\Scripts\python.exe"
+python scripts\run_live_benchmark.py --out evaluation\benchmarks\benchmark_p9_live.json
+python scripts\format_benchmark_report.py --in evaluation\benchmarks\benchmark_p9_live.json --out deliverables\p9_test_suite_handoff\benchmark_run_final.log
+```
 
 ## 7. VLM structured output
 
