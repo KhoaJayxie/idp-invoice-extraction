@@ -1,0 +1,58 @@
+live config: paddle=True strict=True vlm_provider=local device=auto
+WARNING: Logging before InitGoogleLogging() is written to STDERR
+W1207 14:03:12.839047 29004 gpu_resources.cc:116] Please NOTE: device: 0, GPU Compute Capability: 12.0, Driver API Version: 13.5, Runtime API Version: 12.9
+[32mCreating model: ('PP-LCNet_x1_0_textline_ori', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `C:\Users\admin\.paddlex\official_models\PP-LCNet_x1_0_textline_ori`.[0m
+[32mCreating model: ('PP-OCRv6_medium_det', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `C:\Users\admin\.paddlex\official_models\PP-OCRv6_medium_det`.[0m
+[32mCreating model: ('PP-OCRv6_medium_rec', None, None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `C:\Users\admin\.paddlex\official_models\PP-OCRv6_medium_rec`.[0m
+[1/11] sroie_000 (clean) ...
+    ocr_kie  acc=3/4 exact=False 2379ms
+    vlm      acc=3/4 exact=False 84067ms vlm=True
+    hybrid   acc=3/4 exact=False 67998ms vlm=True
+[2/11] sroie_001 (clean) ...
+    ocr_kie  acc=4/4 exact=True 879ms
+    vlm      acc=4/4 exact=True 51966ms vlm=True
+    hybrid   acc=4/4 exact=True 35174ms vlm=True
+[3/11] sroie_002 (complex-layout) ...
+    ocr_kie  acc=3/4 exact=False 996ms
+    vlm      acc=2/4 exact=False 75481ms vlm=True
+    hybrid   acc=3/4 exact=False 82738ms vlm=True
+[4/11] sroie_006 (complex-layout) ...
+    ocr_kie  acc=3/4 exact=False 1508ms
+    vlm      acc=2/4 exact=False 94974ms vlm=True
+    hybrid   acc=3/4 exact=False 99130ms vlm=True
+[5/11] sroie_026 (blurred) ...
+    ocr_kie  acc=1/4 exact=False 3272ms
+    vlm      acc=3/4 exact=False 105480ms vlm=True
+    hybrid   acc=2/4 exact=False 81671ms vlm=True
+[6/11] sroie_023 (blurred) ...
+    ocr_kie  acc=3/4 exact=False 1515ms
+    vlm      acc=4/4 exact=True 20176ms vlm=True
+    hybrid   acc=4/4 exact=True 20919ms vlm=True
+[7/11] sroie_005 (skewed) ...
+    ocr_kie  acc=3/4 exact=False 523ms
+    vlm      acc=3/4 exact=False 17054ms vlm=True
+    hybrid   acc=3/4 exact=False 17320ms vlm=True
+[8/11] sroie_020 (skewed) ...
+    ocr_kie  acc=2/4 exact=False 784ms
+    vlm      acc=4/4 exact=True 38283ms vlm=True
+    hybrid   acc=3/4 exact=False 38278ms vlm=True
+[9/11] sroie_030 (low-light) ...
+    ocr_kie  acc=3/4 exact=False 552ms
+    vlm      FAILED: LocalVLMError: ValueError: Local VLM không trả về JSON: '```json\n{\n  "invoice_id": "A03018",\n  "invoice_series": "OR1603552160349",\n  "invoice_form": "TAXIN
+    hybrid   acc=3/4 exact=False 50428ms vlm=False
+[10/11] sroie_035 (low-light) ...
+    ocr_kie  acc=3/4 exact=False 633ms
+    vlm      acc=4/4 exact=True 33300ms vlm=True
+    hybrid   acc=3/4 exact=False 32686ms vlm=True
+[11/11] vn_phieunhapkho_1 (multilingual) ...
+    ocr_kie  acc=1/5 exact=False 748ms
+    vlm      FAILED: LocalVLMError: ValueError: Local VLM JSON lỗi cú pháp: Expecting ',' delimiter: line 59 column 6 (char 1355)
+    hybrid   acc=1/5 exact=False 57477ms vlm=False
+
+saved: evaluation\benchmarks\benchmark_p9_live.json
+ocr_kie  field_acc=0.644 exact=0.091 cer=0.1424 wer=0.1634 lat=878.6ms vram=None vlm_trigger=None
+hybrid   field_acc=0.711 exact=0.182 cer=0.1424 wer=0.1634 lat=50428.2ms vram=2805.4 vlm_trigger=0.818
+vlm      field_acc=0.806 exact=0.444 cer=None wer=None lat=51965.8ms vram=2805.4 vlm_trigger=1.0

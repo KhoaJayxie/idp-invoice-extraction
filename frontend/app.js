@@ -62,6 +62,16 @@
     $("api-label").textContent = label;
   }
 
+  // aria-busy on the form is the single observable "work in flight" signal:
+  // assistive tech announces it, and callers can wait on it instead of
+  // polling static labels that are already on screen before the request runs.
+  function setFormBusy(busy) {
+    const form = $("invoice-form");
+    if (!form) return;
+    if (busy) form.setAttribute("aria-busy", "true");
+    else form.removeAttribute("aria-busy");
+  }
+
   async function checkHealth() {
     try {
       const health = await api("/health");
@@ -254,6 +264,9 @@
     if (!state.file) { showToast("Hãy chọn ảnh trước.", true); return; }
     const button = $("extract-button");
     if (button) button.disabled = true;
+    // aria-busy is the single source of truth for "an extraction is running";
+    // it also exposes the state to assistive tech and to UI tests.
+    setFormBusy(true);
     const form = new FormData();
     form.append("file", state.file);
     form.append("mode", $("pipeline-mode").value);
@@ -284,7 +297,10 @@
       updateReviewStatus(result.status, result.confidence);
       showToast("Đã hoàn tất rút trích. Hãy kiểm tra các trường trước khi lưu.");
     } catch (error) { showToast(error.message, true); }
-    finally { if (button) button.disabled = false; }
+    finally {
+      if (button) button.disabled = false;
+      setFormBusy(false);
+    }
   }
 
   function withApiBase(path) { return path.startsWith("http") ? path : path; }
@@ -708,6 +724,7 @@
       preprocessing_json: state.response ? state.response.preprocess : null,
     };
     const button = $("save-button"); button.disabled = true;
+    setFormBusy(true);
     try {
       const result = await api(state.invoiceId ? `/api/invoices/${state.invoiceId}` : "/api/invoices", { method: state.invoiceId ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       state.invoiceId = result.id;
@@ -721,7 +738,7 @@
       showToast(`Đã lưu hóa đơn #${result.id}.`);
       await Promise.all([loadHistory(), loadDashboard()]);
     } catch (error) { showToast(error.message, true); }
-    finally { button.disabled = false; }
+    finally { button.disabled = false; setFormBusy(false); }
   }
 
   async function applyReview(status) {
@@ -733,6 +750,7 @@
     if (note === null) return;
     const button = status === "VERIFIED" ? $("verify-button") : $("reject-button");
     if (button) button.disabled = true;
+    setFormBusy(true);
     try {
       const result = await api(`/api/invoices/${state.invoiceId}/review`, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -749,7 +767,7 @@
       await Promise.all([loadHistory(), loadDashboard()]);
       showToast(status === "VERIFIED" ? "Đã xác minh hóa đơn." : "Đã từ chối hóa đơn.");
     } catch (error) { showToast(error.message, true); }
-    finally { if (button) button.disabled = false; }
+    finally { if (button) button.disabled = false; setFormBusy(false); }
   }
 
   function renderReviewHistory(history) {

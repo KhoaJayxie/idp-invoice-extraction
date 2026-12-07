@@ -1,0 +1,157 @@
+{
+  "server_temp_dir": "C:\\Users\\admin\\AppData\\Local\\Temp\\idp-p9-browser-server-m1sn5dgz",
+  "tests": [
+    {
+      "id": "UI-01_open_workspace",
+      "status": "PASS",
+      "ms": 1522.0
+    },
+    {
+      "id": "UI-02_valid_upload",
+      "status": "PASS",
+      "ms": 594.5
+    },
+    {
+      "id": "UI-03_invalid_upload_rejected",
+      "status": "PASS",
+      "ms": 573.7
+    },
+    {
+      "id": "UI-04_preprocess_preview",
+      "status": "PASS",
+      "ms": 2005.2
+    },
+    {
+      "id": "UI-05_variant_switching",
+      "status": "PASS",
+      "ms": 2137.2
+    },
+    {
+      "id": "UI-06_sidecar_extraction",
+      "status": "PASS",
+      "ms": 3605.4
+    },
+    {
+      "id": "UI-07_bbox_canvas_alignment",
+      "status": "PASS",
+      "ms": 1942.5
+    },
+    {
+      "id": "UI-08_zoom_controls",
+      "status": "PASS",
+      "ms": 2108.5
+    },
+    {
+      "id": "UI-09_wheel_zoom_and_pan",
+      "status": "PASS",
+      "ms": 2108.6
+    },
+    {
+      "id": "UI-10_field_highlighting",
+      "status": "PASS",
+      "ms": 2100.3
+    },
+    {
+      "id": "UI-11_ocr_token_highlighting",
+      "status": "PASS",
+      "ms": 1920.9
+    },
+    {
+      "id": "UI-12_line_item_edit",
+      "status": "PASS",
+      "ms": 1949.6
+    },
+    {
+      "id": "UI-13_add_line_item",
+      "status": "PASS",
+      "ms": 1977.9
+    },
+    {
+      "id": "UI-14_remove_line_item",
+      "status": "PASS",
+      "ms": 1933.8
+    },
+    {
+      "id": "UI-15_math_check_updates",
+      "status": "PASS",
+      "ms": 1972.5
+    },
+    {
+      "id": "UI-16_pipeline_selector",
+      "status": "PASS",
+      "ms": 1924.0
+    },
+    {
+      "id": "UI-17_ocr_engine_status",
+      "status": "PASS",
+      "ms": 1994.0
+    },
+    {
+      "id": "UI-18_validation_issue_panel",
+      "status": "PASS",
+      "ms": 2289.6
+    },
+    {
+      "id": "UI-19_save_correction",
+      "status": "PASS",
+      "ms": 2049.8
+    },
+    {
+      "id": "UI-20_review_history_visible",
+      "status": "PASS",
+      "ms": 2335.1
+    },
+    {
+      "id": "UI-21_reject_review",
+      "status": "PASS",
+      "ms": 2152.9
+    },
+    {
+      "id": "UI-22_reopen_persistence",
+      "status": "PASS",
+      "ms": 2403.4
+    },
+    {
+      "id": "UI-23_dashboard_date_filter",
+      "status": "PASS",
+      "ms": 644.0
+    },
+    {
+      "id": "UI-24_dashboard_all_filter",
+      "status": "PASS",
+      "ms": 598.5
+    },
+    {
+      "id": "UI-25_csv_export",
+      "status": "PASS",
+      "ms": 609.8
+    },
+    {
+      "id": "UI-26_xlsx_export",
+      "status": "PASS",
+      "ms": 889.2
+    },
+    {
+      "id": "UI-27_theme_switch",
+      "status": "PASS",
+      "ms": 641.5
+    },
+    {
+      "id": "UI-28_keyboard_accessibility",
+      "status": "PASS",
+      "ms": 631.1
+    },
+    {
+      "id": "UI-29_responsive_820",
+      "status": "PASS",
+      "ms": 642.5
+    },
+    {
+      "id": "UI-30_responsive_560_and_screenshot",
+      "status": "PASS",
+      "ms": 815.2
+    }
+  ],
+  "passed": 30,
+  "failed": 0
+}

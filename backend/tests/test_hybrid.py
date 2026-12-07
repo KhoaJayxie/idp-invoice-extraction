@@ -147,6 +147,35 @@ def test_reconcile_never_overwrites_strong_kie():
     assert result.conflicts[0]["chosen_source"] == "kie"
 
 
+def test_reconcile_strong_total_loses_when_kie_money_block_contradicts():
+    """High OCR confidence cannot see that two money fields disagree.
+
+    KIE reads subtotal 270 + tax 0 but a total of 144.68 (self-contradictory);
+    even though its total is "strong", the block does not balance, so the VLM
+    total wins — and the conflict stays unresolved so a human confirms it.
+    """
+    kie = _invoice(subtotal=270.0, tax=0.0, total_cost=144.68)
+    details = _details(kie, conf=0.97)  # all fields "strong"
+    vlm = InvoiceData(subtotal=270.0, tax=0.0, total_cost=153.35)
+    result, _patch = reconcile(kie, details, vlm)
+    assert result.data.total_cost == 153.35
+    assert result.field_sources["total_cost"] == "vlm"
+    conflict = next(c for c in result.conflicts if c["field"] == "total_cost")
+    assert conflict["chosen_source"] == "vlm"
+    assert conflict["resolved"] is False
+    assert result.unresolved, "a contradicted total must still need human review"
+
+
+def test_reconcile_keeps_strong_total_when_money_block_balances():
+    """The balancing-block rule must not weaken ordinary strong-KIE trust."""
+    kie = _invoice(subtotal=60000.0, tax=6000.0, total_cost=66000.0)
+    details = _details(kie, conf=0.97)
+    vlm = InvoiceData(subtotal=60000.0, tax=6000.0, total_cost=56000.0)
+    result, _patch = reconcile(kie, details, vlm)
+    assert result.data.total_cost == 66000.0
+    assert result.field_sources["total_cost"] == "kie"
+
+
 def test_reconcile_adopts_vlm_for_weak_kie_with_evidence():
     kie = _invoice(total_cost=66000.0)
     details = _details(kie)

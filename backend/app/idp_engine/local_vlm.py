@@ -312,6 +312,15 @@ class LocalVLM:
             if isinstance(value, list):
                 joined = ", ".join(str(item) for item in value if item)
                 return joined or None
+        if key == "timestamp" and isinstance(value, str):
+            # The prompt asks for ISO 8601, but models also echo the printed
+            # form ("12-01-19", "05 MAR 2018 18:24"). Run it through the same
+            # normalizer the OCR/KIE path uses so a readable date is not lost
+            # to a schema rejection; unparseable text stays null, never faked.
+            from .postprocessor import normalize_datetime
+
+            normalized = normalize_datetime(value)
+            return normalized.isoformat(timespec="seconds") if normalized else None
         return value
 
     @classmethod

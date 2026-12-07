@@ -194,6 +194,36 @@ def normalize_datetime(value: str | datetime | None) -> datetime | None:
             return datetime(int(year), int(month), int(day), int(hour or 0), int(minute or 0))
         except ValueError:
             return None
+    # English day-month-year with a written month: "05 MAR 2018 18:24",
+    # "12 Jan 2019". SROIE receipts print dates this way and the month name
+    # carries no numeric ambiguity, so this must not be guessed from position.
+    match = re.search(
+        r"(?<!\d)(\d{1,2})\s*([A-Za-z]{3,9})\.?\s*(\d{4})(?:\s+(\d{1,2})[:h](\d{2})(?::(\d{2}))?)?",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if match:
+        day, month_name, year, hour, minute, second = match.groups()
+        try:
+            month = datetime.strptime(month_name[:3].title(), "%b").month
+            return datetime(int(year), month, int(day), int(hour or 0), int(minute or 0), int(second or 0))
+        except ValueError:
+            pass
+    # Two-digit-year numeric date as printed on older receipts ("12-01-19",
+    # "17/01/18"). Only reached after the 4-digit and written-month patterns,
+    # so a full year always wins; day-first matches the Vietnamese/Malaysian
+    # receipts this project targets.
+    match = re.search(
+        r"(?<!\d)(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2})(?!\d)(?:\s+(\d{1,2})[:h](\d{2})(?::(\d{2}))?)?",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if match:
+        day, month, year, hour, minute, second = match.groups()
+        try:
+            return datetime(2000 + int(year), int(month), int(day), int(hour or 0), int(minute or 0), int(second or 0))
+        except ValueError:
+            return None
     return None
 
 

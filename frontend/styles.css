@@ -48,6 +48,10 @@
   --shadow: 0 14px 32px rgba(0, 0, 0, .22);
 }
 * { box-sizing: border-box; }
+/* The UA stylesheet's [hidden] rule loses to any author `display` rule
+   (.image-stage/.empty-upload set display:flex), which leaves elements marked
+   hidden still painted. Restore the HTML contract explicitly. */
+[hidden] { display: none !important; }
 body { margin: 0; color: var(--ink); background: var(--page); font-size: 14px; line-height: 1.5; }
 button, input, select { font: inherit; }
 button, a, input, select, summary { -webkit-tap-highlight-color: transparent; }

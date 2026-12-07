@@ -24,7 +24,11 @@ def main() -> int:
     result = run_benchmark(args.manifest, ROOT, args.split, tuple(args.strategies), args.repeats, args.live)
     out = (args.out if args.out.is_absolute() else ROOT / args.out) if args.out else ROOT / "evaluation" / "benchmarks" / f"benchmark_{args.split}.json"
     write_json(result, out)
-    print(f"saved: {out.relative_to(ROOT)}")
+    try:
+        display_path = out.relative_to(ROOT)
+    except ValueError:
+        display_path = out
+    print(f"saved: {display_path}")
     for name, strategy in result["strategies"].items():
         print(f"{name}: {strategy['status']} - {strategy.get('metrics', {}).get('samples', 0)} samples")
         if strategy["status"] == "unavailable":

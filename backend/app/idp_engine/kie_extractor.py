@@ -1207,15 +1207,32 @@ class KIEExtractor:
         else ()
     )
 
+    def _digit_blocks_shop_name(self, text: str, folded: str) -> bool:
+        """Whether digits in `text` prove it is not a merchant name.
+
+        Most names are digit-free ("BOOK TA K ... SDN BHD"), so a digit is a
+        strong signal of a money/date/id line. Real shop names do carry them
+        though ("CỬA HÀNG P9", "7-ELEVEN"), so exempt text that still reads as
+        a business name: a commerce hint plus letters outnumbering digits.
+        """
+        if not re.search(r"\d", text):
+            return False
+        if not any(hint in folded for hint in _BUSINESS_HINTS):
+            return True
+        compact = re.sub(r"\s", "", text)
+        letters = sum(1 for c in compact if c.isalpha())
+        digits = sum(1 for c in compact if c.isdigit())
+        return letters <= digits
+
     def _seller_name_from_line(self, line: _Line) -> tuple[str, list[_Seg], float] | None:
         """Digit-free, timestamp-free text of `line` scored as a shop name."""
         name_segs: list[_Seg] = []
         for seg in line.segs:
             if self._label_score(self.LABELS["timestamp"], seg.text) is not None:
                 continue
-            if re.search(r"\d", seg.text):
-                continue
             folded_seg = self._fold(seg.text)
+            if self._digit_blocks_shop_name(seg.text, folded_seg):
+                continue
             # Label lines ("Tên đơn vị (Company's name):", "Tổng tiền:",
             # "Mã số thuế:") are structure, never the shop name.
             if (

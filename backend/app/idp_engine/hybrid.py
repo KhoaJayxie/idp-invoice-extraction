@@ -135,6 +135,28 @@ def _money_equal(a: Any, b: Any) -> bool:
         return False
 
 
+def _money_block_self_consistent(invoice: InvoiceData) -> bool:
+    """Whether the invoice's own money arithmetic balances.
+
+    An invoice must satisfy ``subtotal + tax - discount == total``. When KIE
+    reads a total that genuinely belongs to a different subtotal (a dropped or
+    misread digit), its money block contradicts itself — the strongest
+    evidence-free signal that the total is wrong, even at high OCR confidence,
+    because per-token confidence cannot see that two numbers disagree. A KIE
+    block with fewer than two present money fields cannot be checked and is
+    treated as consistent (nothing to contradict).
+    """
+    subtotal = float(getattr(invoice, "subtotal", 0.0) or 0.0)
+    tax = float(getattr(invoice, "tax", 0.0) or 0.0)
+    discount = float(getattr(invoice, "discount", 0.0) or 0.0)
+    total = float(getattr(invoice, "total_cost", 0.0) or 0.0)
+    present = [v for v in (subtotal, tax, discount, total) if v > 0]
+    if len(present) < 2 or total <= 0:
+        return True  # not enough evidence to contradict
+    expected = subtotal + tax - discount
+    return abs(expected - total) <= max(1.0, abs(total) * MONEY_DELTA_RATIO)
+
+
 def _datetime_equal(a: Any, b: Any) -> bool:
     a_dt = a if isinstance(a, datetime) else None
     b_dt = b if isinstance(b, datetime) else None
@@ -210,6 +232,11 @@ def reconcile(
     """
     vlm_evidence = vlm_evidence or {}
     vlm_conf = vlm_field_confidence or {}
+    # A self-contradictory KIE money block (subtotal+tax-discount != total)
+    # is not trustworthy evidence for its total: high per-token OCR confidence
+    # cannot detect that two numbers disagree. Such a total is allowed to lose
+    # to a VLM total, marked unresolved so a human still confirms it.
+    kie_money_consistent = _money_block_self_consistent(kie)
     chosen_payload = kie.model_dump()
     sources: dict[str, str] = {}
     conflicts: list[dict[str, Any]] = []
@@ -284,13 +311,25 @@ def reconcile(
         vlm_value = float(getattr(vlm, name, 0.0) or 0.0)
         kie_present = kie_value > 0
         vlm_present = vlm_value > 0
+        # A broken money block suspends the "strong KIE wins" rule for the
+        # TOTAL only; subtotal/tax/discount keep their normal handling.
+        strong_but_contradicted = (
+            name == "total_cost" and _strong(kie_details.get(name)) and not kie_money_consistent
+        )
         if kie_present and vlm_present:
             if _money_equal(kie_value, vlm_value):
                 keep_kie(name, "kie+vlm")
-            elif _strong(kie_details.get(name)):
+            elif _strong(kie_details.get(name)) and not strong_but_contradicted:
                 keep_kie(name, "kie")
                 conflicts.append(_conflict(name, kie_value, vlm_value, kie_value, "kie", True,
                                            "Số tiền KIE đủ tin cậy — giữ KIE"))
+            elif strong_but_contradicted:
+                # KIE confident but self-contradictory → prefer the VLM total,
+                # but leave the conflict UNRESOLVED so the invoice needs review.
+                adopt_vlm(name, vlm_value)
+                conflicts.append(_conflict(name, kie_value, vlm_value, vlm_value, "vlm", False,
+                                           "Khối tiền KIE tự mâu thuẫn (tạm tính+thuế−giảm≠tổng) "
+                                           "dù tin cậy cao → dùng tổng của VLM, cần người duyệt"))
             elif vlm_conf.get(name, 1.0) < MIN_VLM_ACCEPT_CONF:
                 keep_kie(name, "kie")
                 rejected.append({"field": name, "reason": "VLM tin cậy quá thấp"})
