@@ -5,7 +5,6 @@ import pytest
 from backend.app.idp_engine.ocr_detector import OCRDetector
 from backend.app.idp_engine.vlm_extractor import VLMExtractor
 
-
 def test_paddle_result_adapters_accept_2x_and_dict_shapes():
     detector = OCRDetector()
     old_result = [[[[10, 10], [80, 10], [80, 30], [10, 30]], ("Tổng cộng", 0.91)]]
@@ -23,14 +22,12 @@ def test_paddle_result_adapters_accept_2x_and_dict_shapes():
     assert new_tokens[0].text == "VAT"
     assert new_tokens[0].confidence == 0.88
 
-
 def test_vlm_structured_parser_accepts_json_code_fence():
     parsed = VLMExtractor.parse_structured(
         '```json\n{"seller":"ABC","total_cost":100,"items":[],"field_confidence":{}}\n```'
     )
     assert parsed.seller == "ABC"
     assert parsed.total_cost == 100
-
 
 def test_vlm_provider_requires_key_and_unknown_provider_is_clear(tmp_path: Path):
     image = tmp_path / "receipt.jpg"
@@ -40,9 +37,7 @@ def test_vlm_provider_requires_key_and_unknown_provider_is_clear(tmp_path: Path)
     with pytest.raises(RuntimeError, match="chưa được hỗ trợ"):
         VLMExtractor("bogus", "key").extract(image)
 
-
 def test_vlm_local_provider_requires_cached_model(tmp_path: Path):
-    """The local adapter must never silently download gigabytes mid-request."""
     from backend.app.idp_engine.local_vlm import LocalVLM, LocalVLMError
 
     adapter = VLMExtractor("local", None)._ensure_local()

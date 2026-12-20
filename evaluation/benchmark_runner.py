@@ -1,10 +1,4 @@
-"""Reproducible P7 evaluation runner.
-
-The default benchmark replays the captured *real OCR token dumps* through the
-current Spatial KIE extractor. It never presents replay as a fresh OCR run.
-Live VLM/Hybrid runs are opt-in and are marked unavailable when the manifest's
-images or the configured local VLM are not present.
-"""
+"""Chạy benchmark tái lập: replay token OCR thật qua KIE, chạy live tùy chọn."""
 from __future__ import annotations
 
 import json
@@ -32,15 +26,12 @@ FIELDS = (
 )
 NUMERIC_FIELDS = {"subtotal", "tax", "discount", "total_cost", "quantity", "unit_price", "amount"}
 
-
 def _norm(value: Any) -> str:
     import unicodedata
     return " ".join(unicodedata.normalize("NFC", str(value or "")).casefold().split())
 
-
 def _present(value: Any) -> bool:
     return value is not None and value != ""
-
 
 def _same(field: str, expected: Any, predicted: Any) -> bool:
     if not _present(expected) or not _present(predicted):
@@ -55,27 +46,22 @@ def _same(field: str, expected: Any, predicted: Any) -> bool:
         return _norm(expected)[:19] == _norm(predicted)[:19]
     return _norm(expected) == _norm(predicted)
 
-
 def load_manifest(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
-
 
 def _truth_path_and_key(value: str) -> tuple[str, str | None]:
     path, separator, key = value.partition("#")
     return path, key if separator else None
-
 
 def load_truth(manifest_row: dict[str, Any], root: Path) -> dict[str, Any]:
     path, key = _truth_path_and_key(manifest_row["truth"])
     payload = json.loads((root / path).read_text(encoding="utf-8"))
     return payload[key] if key else payload
 
-
 def load_tokens(manifest_row: dict[str, Any], root: Path) -> list[OCRToken]:
     payload = json.loads((root / manifest_row["tokens"]).read_text(encoding="utf-8"))
     rows = payload["tokens"] if isinstance(payload, dict) else payload
     return [OCRToken(row["text"], row["box"], row["confidence"]) for row in rows]
-
 
 def invoice_dict(invoice: InvoiceData) -> dict[str, Any]:
     result: dict[str, Any] = {}
@@ -90,7 +76,6 @@ def invoice_dict(invoice: InvoiceData) -> dict[str, Any]:
     ]
     return result
 
-
 def _item_same(expected: dict[str, Any], predicted: dict[str, Any]) -> bool:
     return (
         _same("name", expected.get("name"), predicted.get("name"))
@@ -98,7 +83,6 @@ def _item_same(expected: dict[str, Any], predicted: dict[str, Any]) -> bool:
         and _same("unit_price", expected.get("unit_price"), predicted.get("unit_price"))
         and _same("amount", expected.get("amount"), predicted.get("amount"))
     )
-
 
 def score_records(records: list[dict[str, Any]]) -> dict[str, Any]:
     if not records:
@@ -158,7 +142,6 @@ def score_records(records: list[dict[str, Any]]) -> dict[str, Any]:
         "validation_failure_rate": failures / len(records),
     }
 
-
 def _replay_kie(row: dict[str, Any], root: Path, repeats: int) -> dict[str, Any]:
     truth = load_truth(row, root)
     tokens = load_tokens(row, root)
@@ -185,13 +168,11 @@ def _replay_kie(row: dict[str, Any], root: Path, repeats: int) -> dict[str, Any]
         "ocr_wer": wer(reference_text, raw_text) if reference_text else None,
     }
 
-
 def _category_metrics(records: list[dict[str, Any]]) -> dict[str, Any]:
     grouped: dict[str, list[dict[str, Any]]] = {}
     for record in records:
         grouped.setdefault(record.get("category", "unknown"), []).append(record)
     return {category: score_records(rows) for category, rows in sorted(grouped.items())}
-
 
 def _latency_metrics(records: list[dict[str, Any]]) -> dict[str, Any] | None:
     if not records:
@@ -206,12 +187,11 @@ def _latency_metrics(records: list[dict[str, Any]]) -> dict[str, Any] | None:
         "resource_status": "unavailable: cached OCR-token replay does not measure Paddle/VLM RAM or VRAM",
     }
 
-
 def run_benchmark(manifest_path: Path, root: Path, split: str = "test", strategies: tuple[str, ...] = ("ocr_kie", "vlm", "hybrid"), repeats: int = 3, live: bool = False) -> dict[str, Any]:
     manifest = load_manifest(manifest_path)
     rows = [row for row in manifest["fixtures"] if split == "all" or row["split"] == split]
     output: dict[str, Any] = {
-        "schema_version": "p7-benchmark-v1", "created_at": datetime.now().isoformat(timespec="seconds"),
+        "schema_version": "benchmark-v1", "created_at": datetime.now().isoformat(timespec="seconds"),
         "dataset": manifest["dataset"], "split": split, "leakage_policy": manifest["leakage_policy"],
         "historical_baseline": manifest["historical_baseline"], "strategies": {},
     }
@@ -239,7 +219,6 @@ def run_benchmark(manifest_path: Path, root: Path, split: str = "test", strategi
                 reason = f"Không kiểm tra được backend live: {exc}"
         output["strategies"][strategy] = {"status": "unavailable", "reason": reason, "metrics": score_records([]), "records": []}
     return output
-
 
 def write_json(result: dict[str, Any], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)

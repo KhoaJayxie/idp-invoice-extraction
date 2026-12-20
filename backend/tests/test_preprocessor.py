@@ -8,7 +8,6 @@ from io import BytesIO
 
 from backend.app.idp_engine.preprocessor import ImagePreprocessingError, ImagePreprocessor, PreprocessConfig
 
-
 def synthetic_receipt() -> np.ndarray:
     canvas = np.full((700, 900, 3), 115, dtype=np.uint8)
     polygon = np.array([[170, 55], [755, 90], [710, 645], [125, 600]], dtype=np.int32)
@@ -17,7 +16,6 @@ def synthetic_receipt() -> np.ndarray:
     cv2.putText(canvas, "HOA DON VIET NAM", (240, 190), cv2.FONT_HERSHEY_SIMPLEX, 1.25, (30, 30, 30), 2)
     cv2.putText(canvas, "Tong cong: 93.500", (230, 480), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (20, 20, 20), 2)
     return canvas
-
 
 def test_full_preprocessing_detects_page_and_returns_variants():
     processor = ImagePreprocessor(PreprocessConfig(max_dimension=800))
@@ -34,7 +32,6 @@ def test_full_preprocessing_detects_page_and_returns_variants():
     assert result.metadata.document_detected is True
     assert result.metadata.perspective_applied is True
 
-
 def test_preprocessing_options_can_disable_steps():
     processor = ImagePreprocessor(PreprocessConfig(max_dimension=500))
     result = processor.process(
@@ -48,11 +45,10 @@ def test_preprocessing_options_can_disable_steps():
     assert not np.any(result.binary)
     assert any("tắt" in warning for warning in result.metadata.warnings)
 
-
 def test_bytes_decode_applies_exif_and_rejects_invalid_input():
     image = Image.new("RGB", (120, 80), (255, 255, 255))
     exif = Image.Exif()
-    exif[274] = 6  # rotate 90° clockwise
+    exif[274] = 6
     output = BytesIO()
     image.save(output, format="JPEG", exif=exif)
     result = ImagePreprocessor(PreprocessConfig(auto_perspective=False, deskew=False, max_dimension=200)).process(output.getvalue())
@@ -61,7 +57,6 @@ def test_bytes_decode_applies_exif_and_rejects_invalid_input():
 
     with pytest.raises(ImagePreprocessingError):
         ImagePreprocessor().process(b"not an image")
-
 
 def test_decoded_pixel_limit_and_deskew_are_applied():
     text = np.full((480, 700), 255, dtype=np.uint8)

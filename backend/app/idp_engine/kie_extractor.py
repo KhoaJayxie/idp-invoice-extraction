@@ -1,16 +1,6 @@
 from __future__ import annotations
 
-"""Spatial layout-aware KIE for Vietnamese and English invoices/receipts.
-
-Works on real OCR tokens (text + confidence + bbox):
-tokens -> visual lines (y-overlap) -> x-gap segments (multi-column aware)
--> header / metadata / item-table / summary regions -> fields.
-
-Each field reports the value, the raw OCR confidence of its evidence tokens,
-and a separate KIE confidence that folds in how strong the structural
-evidence was (exact label, spatial fallback, inference). Fields without
-sufficient evidence stay None (null) instead of guessing.
-"""
+"""KIE dựa trên bố cục cho hóa đơn tiếng Việt và tiếng Anh trên token OCR thật."""
 
 from dataclasses import dataclass, field as dc_field
 from datetime import datetime
@@ -30,11 +20,6 @@ from ..schemas.invoice import InvoiceData, LineItem
 from .ocr_detector import OCRToken
 from .postprocessor import currency_hint, normalize_datetime, normalize_money, normalize_text
 
-
-# --------------------------------------------------------------------------
-# Vocabularies — generic commerce terms (VN + EN), no invoice hardcoding.
-# --------------------------------------------------------------------------
-
 LABELS: dict[str, tuple[str, ...]] = {
     "seller": (
         "tên cửa hàng", "ten cua hang", "đơn vị bán", "don vi ban", "đơn vị bán hàng",
@@ -47,8 +32,6 @@ LABELS: dict[str, tuple[str, ...]] = {
         "khách hàng", "khach hang", "tên đơn vị", "ten don vi", "buyer", "bill to",
         "billed to", "sold to", "customer",
     ),
-    # Labels naming the buying COMPANY on VAT invoices; when several buyer
-    # labels match, these beat person-name labels ("họ tên người mua hàng").
     "buyer_company": ("tên đơn vị", "ten don vi", "đơn vị mua", "don vi mua", "company's name", "company name"),
     "address": ("địa chỉ", "dia chi", "address"),
     "invoice_id": (
@@ -58,9 +41,6 @@ LABELS: dict[str, tuple[str, ...]] = {
         "số chứng từ", "so chung tu", "số phiếu", "so phieu", "ref no", "reference no",
         "số (no.)", "so (no.)", "số:", "so:", "số hd", "so hd", "mã hd", "ma hd", "hđ:", "hd:",
     ),
-    # Vietnamese VAT identifiers that are NOT the invoice number: the
-    # printed series/symbol ("Ký hiệu") and the government form template
-    # number ("Mẫu số").
     "invoice_series": ("ký hiệu", "ky hieu", "serial", "series", "symbol"),
     "invoice_form": ("mẫu số", "mau so", "form no", "form number"),
     "timestamp": (
@@ -102,8 +82,6 @@ _MONEY_LINE_EXCLUDE = re.compile(
 _TAXID_LABEL_LINE = re.compile(
     r"(?:gst|tax|vat|mst|mã số thuế|ma so thue|mã thuế|ma thue|reg)", re.IGNORECASE
 )
-# "Đơn vị bán hàng" fuzzily matches "đơn vị mua" at exactly the 80.0
-# threshold — buyer extraction must skip seller-labeled lines outright.
 _SELLER_LINE_EXCLUDE = re.compile(
     r"(?:đơn vị bán|don vi ban|người bán|nguoi ban|seller|supplier)",
     re.IGNORECASE,
@@ -111,33 +89,23 @@ _SELLER_LINE_EXCLUDE = re.compile(
 _TAXID_VALUE = re.compile(
     r"\b(?:\d{10}(?:-\d{3})?|\d{12,14}|[A-Za-z]{1,3}\d{5,9}-[A-Za-z]|\d{5,9}-[A-Za-z])\b"
 )
-# "Mẫu số" (form template) must not read the tax-code line ("Mã số thuế:
-# 0101243150" fuzzily matches "mẫu số" at ~83): exclude tax/bank lines.
 _FORM_LINE_EXCLUDE = re.compile(
     r"(?:thuế|thue|mst|gst|vat|tax\b|tài khoản|tai khoan|account|m[ãaà]\s*s[oô0]|bank)",
     re.IGNORECASE,
 )
 _ID_VALUE_PATTERN = re.compile(r"(?=[A-Za-z0-9./#_-]*\d)[A-Za-z0-9][A-Za-z0-9./#_-]{2,63}")
-# Lines that carry a different "Số ..." identifier (bank account, tax code,
-# serial, form template) must never feed invoice_id. Matched against both the
-# raw and the folded line text (OCR drops diacritics: "Mẫu số" -> "Mu só").
 _ID_LINE_EXCLUDE = re.compile(
     r"(?:tài khoản|tai khoan|account|thuế|thue|mst|gst\b|vat\b|tax\b|ký hiệu|ky hieu|"
     r"ky\s*h\w*u|mu\s*so|mau so|ma\s*u\s*so|serial|series|fax|tel\b|điện thoại|dien thoai|website|email)",
     re.IGNORECASE,
 )
-# Money-label vocabulary for separating structure lines from names.
 _MONEY_LABEL_HINT = re.compile(
     r"(?:tien hang|cong tien|tong tien|tong cong|thanh tien|sub ?total|tam tinh|tong phu|"
     r"thue|thanh toan|thanh toan|giam gia|chiet khau|discount|amount due|total|tiền hàng|"
     r"tiền khách|tien khach|tiền thừa|tien thua|bằng chữ|bang chu)",
     re.IGNORECASE,
 )
-# "Thuế suất GTGT: 10%" carries the VAT RATE, not the VAT amount (OCR may
-# mangle it to "Thu sut GTGT" / "Thu suât").
 _TAX_RATE_LINE = re.compile(r"(?:thu[ếêéèe\s]*su|vat\s*rate|tax\s*rate|gst\s*rate)", re.IGNORECASE)
-# Candidate VALUE segments that are really labels/boilerplate (OCR mangles
-# "Điện thoại (Tel)", signature hints "(Ký, ghi rõ họ tên)", "Payment method").
 _VALUE_SEG_REJECT = re.compile(
     r"(?:tel\b|email|@|website|fax|hotline|payment|thanh toán|thanh toan|ghi chú|ghi chu|"
     r"\bnote\b|\bký\b|\bky\b|sign|tài khoản|tai khoan|account|seller|buyer|mua hàng|"
@@ -185,8 +153,6 @@ _SUMMARY_HINTS = (
     "adjustment", "cash", "change", "tiền mặt", "tien mat", "tiền thối", "tien thoi",
     "gst summary", "tax summary", "gst", "thuế", "thue", "vat", "tax", "discount",
     "giảm giá", "giam gia", "cần thanh toán", "can thanh toan",
-    # VAT-invoice summary block ("Tổng hợp / In summary") and per-rate rows —
-    # never item rows.
     "tổng hợp", "tong hop", "in summary", "hàng hóa không chịu", "hang hoa khong chiu",
     "hàng hóa chịu thuế", "hang hoa chiu thue", "thuế suất", "thue suat",
     "tri giá chưa", "tri gia chua", "trị giá chưa", "tri gia thanh toan",
@@ -207,11 +173,6 @@ METHOD_WEIGHTS = {
     "first_line_inference": 0.45,
     "address_run": 0.55,
 }
-
-
-# --------------------------------------------------------------------------
-# Spatial primitives
-# --------------------------------------------------------------------------
 
 @dataclass(slots=True)
 class _T:
@@ -247,7 +208,6 @@ class _T:
     def y2(self) -> float:
         return float(self.tok.box[3])
 
-
 @dataclass(slots=True)
 class _Seg:
     toks: list[_T]
@@ -263,7 +223,6 @@ class _Seg:
     @property
     def text(self) -> str:
         return " ".join(t.text for t in self.toks)
-
 
 @dataclass(slots=True)
 class _Line:
@@ -285,7 +244,6 @@ class _Line:
             self.y2,
         ]
 
-
 @dataclass(slots=True)
 class _Field:
     value: Any = None
@@ -296,7 +254,6 @@ class _Field:
 
     def filled(self) -> bool:
         return self.value is not None and self.value != ""
-
 
 @dataclass
 class _Block:
@@ -319,21 +276,15 @@ class _Block:
         toks = self.toks
         return [min(t.x1 for t in toks), min(t.y1 for t in toks), max(t.x2 for t in toks), max(t.y2 for t in toks)]
 
-
 def _iter_block_tokens(blocks: list[list[list[_T]]]):
     for block in blocks:
         for group in block:
             yield from group
 
-
-# --------------------------------------------------------------------------
-# KIE engine
-# --------------------------------------------------------------------------
-
 class KIEExtractor:
-    """Rule-based spatial KIE over real OCR tokens."""
+    """KIE dựa trên quy tắc và bố cục trên token OCR thật."""
 
-    LABELS = LABELS  # expose the module vocabulary on the class (back-compat)
+    LABELS = LABELS
     LINE_Y_OVERLAP = 0.45
     SEGMENT_GAP_RATIO = 0.13
     SEGMENT_GAP_MIN = 110.0
@@ -346,8 +297,6 @@ class KIEExtractor:
     _GLUED_CURRENCY = re.compile(r"(?<=\d)\s*(?:₫|đ|vnd|vnđ)(?![A-Za-zÀ-ỹ])|(?<=\d\.\d{3})d(?!\w)", re.IGNORECASE)
     MAX_ITEM_QUANTITY = 999.0
     MIN_ITEM_MONEY = 500.0
-
-    # ------------------------------------------------------------- lines
 
     def _build_lines(self, tokens: list[OCRToken]) -> list[_Line]:
         wrappers = [_T(i, tok) for i, tok in enumerate(tokens) if str(tok.text).strip()]
@@ -385,8 +334,6 @@ class KIEExtractor:
         lines.sort(key=lambda line: (line.y1, line.box[0]))
         return lines
 
-    # ----------------------------------------------------- label matching
-
     @staticmethod
     def _fold(value: str) -> str:
         normalized = unicodedata.normalize("NFD", value.casefold())
@@ -410,8 +357,6 @@ class KIEExtractor:
             for count in range(1, min(4, len(words)) + 1):
                 for start in range(0, len(words) - count + 1):
                     window = " ".join(words[start : start + count])
-                    # Short hints ("change", "gst") fuzzy-match only near-equal
-                    # windows; longer labels allow 2 chars of OCR noise.
                     if abs(len(window) - len(needle)) > (1 if len(needle) <= 6 else 2):
                         continue
                     ratio = float(fuzz.ratio(needle, window))
@@ -429,9 +374,6 @@ class KIEExtractor:
             return value or None
         words = text.split()
         scored_labels = sorted(labels, key=len, reverse=True)
-        # Exact pass: the head must END with the longest label it contains —
-        # "Đơn vị bán hàng CÔNG TY..." must consume "đơn vị bán hàng" (not the
-        # shorter "đơn vị bán", which would leak "hàng" into the value).
         best_count, best_len = None, -1
         for count in range(1, min(5, len(words)) + 1):
             folded_head = self._fold(" ".join(words[:count]))
@@ -443,7 +385,6 @@ class KIEExtractor:
             remainder = " ".join(words[best_count:]).strip(" .:-\t")
             if remainder:
                 return remainder
-        # Fuzzy pass for OCR-mangled labels ("Recelpt #"):
         for count in range(1, min(5, len(words))):
             head = " ".join(words[:count])
             if self._label_score(scored_labels, head) is not None:
@@ -460,34 +401,22 @@ class KIEExtractor:
             return "LINE_ITEMS"
         return None
 
-    # ------------------------------------------------------- number utils
-
     def _cell_number(self, text: str, decimal_dot: bool | None) -> float | None:
-        """Parse a table/amount cell token into a float, tolerating OCR noise.
-
-        9.000 (RM) -> 9.0 · GA 3 -> 3 · GA2 -> 2 · 1 PC -> 1 · 17.5C -> 17.5 ·
-        Ođ -> 0 · CS00082258 / TD01167104 / 789417-W -> None (identifier-shaped).
-        """
         raw = unicodedata.normalize("NFKC", str(text or "")).strip()
         raw = re.sub(r"(?i)\b(?:vnd|vnđ|myr|usd|sgd|rm)\b", "", raw)
         raw = re.sub(r"[₫$€£]", "", raw).strip()
         raw = re.sub(r"(?i)\b(?:pcs?|units?|kg|gr|ml|box|hộp|hop|cái|cai|set|roll|pkt)\b\.?", "", raw).strip()
-        # "35 030" — OCR turned a thousands separator into a space; when every
-        # space-separated group is digit-only, re-join them into one number.
         groups = raw.split()
         if len(groups) > 1 and all(re.fullmatch(r"[\dO]+", g) for g in groups):
             raw = "".join(groups)
         match = re.search(r"\d[\d.,]*\d|\d", raw)
         if match is None:
-            # OCR reads 0 as O: a lone O/OO beside a currency marker is zero.
             if re.fullmatch(r"[Oo]{1,3}", raw):
                 return 0.0
             return None
         prefix, suffix = raw[: match.start()], raw[match.end():]
         digits_only = re.sub(r"\D", "", match.group(0))
         if re.search(r"[A-Za-zÀ-ỹ]$", prefix):
-            # Letters glued to the digits: accept only a 1-2 letter annotation
-            # in front of a short number (GA2); CS00082258 / TD01167104 fail.
             if len(prefix) <= 2 and len(digits_only) <= 4:
                 pass
             else:
@@ -495,25 +424,16 @@ class KIEExtractor:
         if re.search(r"[A-Za-zÀ-ỹ]{2,}", suffix):
             return None
         if re.search(r"-\s*[A-Za-z]\s*$", raw):
-            return None  # 789417-W style registration numbers
+            return None
         num = match.group(0).rstrip(".,")
         return normalize_money(num, decimal_dot)
 
     def _cell_numbers(self, text: str, decimal_dot: bool | None) -> list[float]:
-        """All numbers inside a cell token.
-
-        OCR glues neighbouring cells into one box ("1 850,000 850,000",
-        "20,000 100,000"); each number group becomes its own cell value so
-        the row math can still resolve. Single-number tokens behave exactly
-        like _cell_number (empty list when it would return None).
-        """
         raw = unicodedata.normalize("NFKC", str(text or "")).strip()
         groups = re.findall(r"[\dO][\dO.,]*[\dO]|[\dO]", raw)
         if len(groups) <= 1:
             one = self._cell_number(text, decimal_dot)
             return [] if one is None else [one]
-        # Only split when the groups look like separate numbers (separators
-        # inside), not a single number whose separator became a space.
         if all(re.fullmatch(r"[\dO]+", g) for g in raw.split()) and len(raw.split()) > 1:
             one = self._cell_number(text, decimal_dot)
             return [] if one is None else [one]
@@ -551,23 +471,19 @@ class KIEExtractor:
                 elif needle in folded or (len(folded) >= 3 and fuzz.ratio(needle, folded) >= 85):
                     roles.add(role)
                     break
-        # One token can textually match two roles ("CODE/DESC", "Unit" under a
-        # price header): resolve to the role the column actually is.
         if {"code", "desc"} <= roles:
-            roles.discard("code")  # "CODE/DESC" is a description column
+            roles.discard("code")
         if {"unit", "price"} <= roles:
             if "gia" in folded or "price" in folded:
-                roles.discard("unit")  # "Unit Price"
+                roles.discard("unit")
             else:
-                roles.discard("price")  # "Đơn vị tính" / lone "Unit"
+                roles.discard("price")
         return roles
 
     _HINT_TOKEN = re.compile(r"^(?:[0-9]|[A-Za-z]|[0-9]+\s*=\s*[0-9]+\s*[x×]\s*[0-9]+|[0-9]+\s*[x×]\s*[0-9]+|[A-Za-z]\s*=\s*.*)$")
 
     @classmethod
     def _is_hint_row(cls, text: str) -> bool:
-        """Column-hint row printed under a table header ("1 2 3 4 5 6=4x5",
-        "A B C D 1 2 3=1x2") — layout metadata, never an item row."""
         tokens = [t for t in normalize_text(text).split() if t.strip("():.")]
         if len(tokens) < 3:
             return False
@@ -576,8 +492,6 @@ class KIEExtractor:
         )
 
     def _line_is_role_text(self, line: _Line) -> bool:
-        """True when every token of the line is table-header vocabulary or a
-        parenthesised hint — the italic second row of a header."""
         tokens = [t.text.strip() for t in line.toks if t.text.strip()]
         if not tokens:
             return False
@@ -598,21 +512,12 @@ class KIEExtractor:
             return True
         return None
 
-    # ------------------------------------------------------- item table
-
     def _detect_table(self, lines: list[_Line]) -> tuple[int, int, dict[str, tuple[float, float]], str | None] | None:
-        """Find the item-table header line(s).
-
-        Returns (header_first, header_last, role -> x-range, currency).
-        """
         for index, line in enumerate(lines):
             roles: dict[str, list[_T]] = {}
             for token in line.toks:
                 for role in self._role_keyword_match(token.text):
                     roles.setdefault(role, []).append(token)
-            # OCR splits header phrases across boxes ("Thành" | "tiên"): pair
-            # two role-less neighbours and retry with multi-word keywords
-            # only, so no phantom columns appear next to real ones.
             for left, right in zip(line.toks, line.toks[1:]):
                 if self._role_keyword_match(left.text) or self._role_keyword_match(right.text):
                     continue
@@ -632,11 +537,8 @@ class KIEExtractor:
                         )
                     header_last = extra_index
                 elif extra_roles and self._line_is_role_text(lines[extra_index]):
-                    # Italic subtitle row of the header ("(No.) (Description)
-                    # (Unit) (Quantity)") — same roles, smaller font.
                     header_last = extra_index
                 elif self._is_hint_row(lines[extra_index].text):
-                    # Column-hint row ("1 2 3 4 5 6=4x5") belongs to the header.
                     header_last = extra_index
                 else:
                     break
@@ -679,10 +581,6 @@ class KIEExtractor:
         blocks: list[list[list[_T]]] = []
         open_block: list[list[_T]] | None = None
         summary_start = len(lines)
-        # Tables whose data rows lead with a row number ("STT") treat a bare
-        # digit differently from tables without one: in an STT table a
-        # desc-only line without a row number is a wrapped name tail, while
-        # in a plain table it is the next item's name.
         stt_rows = 0
         nums_first = False
         probed = False
@@ -694,11 +592,6 @@ class KIEExtractor:
             if self._row_starts_with_stt(line, columns):
                 stt_rows += 1
             if not probed:
-                # Layout convention probe on the FIRST data row only: a purely
-                # numeric first row means this table prints the cells line
-                # ABOVE the item name (wholesale invoices), so name lines join
-                # the open numeric block. A name-first table (restaurant
-                # receipts) behaves the opposite way.
                 probed = True
                 has_letters = False
                 for token in line.toks:
@@ -730,7 +623,7 @@ class KIEExtractor:
                     role = self._token_role(token, columns)
                     value = self._cell_number(token.text, decimal_dot)
                     if value is not None and abs(value) >= 1e8:
-                        value = None  # barcode/phone-shaped, never an item cell
+                        value = None
                     if role in numeric_cells and value is not None:
                         numeric_cells[role] += 1
             has_numeric = any(numeric_cells.values())
@@ -751,12 +644,6 @@ class KIEExtractor:
                     or nums_first
                 )
             ):
-                # Three ways a name-less line joins the open block: the block
-                # has no cells yet (wrapped name before its numbers); it is a
-                # short tail without a row number in an STT-numbered table
-                # ("small" under "Nước suối nhỏ / Water"); or this table
-                # prints the cells line ABOVE the name (zhenghui-style), so
-                # every name line belongs to the numeric block above it.
                 open_block.extend(groups)
             else:
                 if open_block:
@@ -764,9 +651,6 @@ class KIEExtractor:
                 open_block = groups
         if open_block:
             blocks.append(open_block)
-        # A wrapped numeric continuation ("unit price printed on the row
-        # below") forms a desc-less block; fold it into the previous item
-        # block so the price joins its row.
         merged: list[list[list[_T]]] = []
         for block in blocks:
             has_desc = any(re.search(r"[A-Za-zÀ-ỹ]", t.text) for group in block for t in group)
@@ -799,8 +683,6 @@ class KIEExtractor:
         return not text.strip(" .:*-")
 
     def _is_summary_line(self, text: str) -> bool:
-        # Fuzzy: OCR mangles labels ("Tổng cộng" -> "Tng cng"), so raw
-        # substring matching would miss real summary lines.
         return self._label_score(_SUMMARY_LABELS, text) is not None
 
     def _block_has_numeric(self, block: list[list[_T]], columns: dict[str, tuple[float, float]], decimal_dot: bool | None) -> bool:
@@ -825,17 +707,11 @@ class KIEExtractor:
                 role = self._token_role(token, columns)
                 value = self._cell_number(token.text, decimal_dot)
                 if value is not None and abs(value) >= 1e8:
-                    value = None  # barcode/phone-shaped, never an item cell
+                    value = None
                 if value is not None and (role in {"desc", "stt"} or (desc_range is not None and token.x2 <= desc_range[1] + 10)):
-                    # Numeric token left of / inside the description column.
-                    # Between name words it is part of the name ("Hitachi 110
-                    # lít"); after all name text a bare 1-3 digit integer is a
-                    # quantity whose header column was lost to OCR noise
-                    # ("SÓ GIÒ" for "Số lượng"); before any name text it is
-                    # the row number (STT); longer digit runs are item codes.
                     if re.fullmatch(r"\d{1,3}", stripped) and saw_letter:
                         if any(t.x1 > token.x1 for t in group if t is not token and re.search(r"[A-Za-zÀ-ỹ]", t.text)):
-                            desc_toks.append(token)  # digits inside the name
+                            desc_toks.append(token)
                             saw_letter = True
                         else:
                             cells["qty"].append((token, value))
@@ -846,19 +722,13 @@ class KIEExtractor:
                     for extra_value in extra:
                         cells[role].append((token, extra_value))
                 elif role in cells and len(stripped) <= 3:
-                    # OCR annotation junk ("GA", "*") inside a numeric column.
                     continue
                 elif re.search(r"[A-Za-zÀ-ỹ]", stripped) and role in {"stt", "vatrate"}:
-                    # A letter token in a numeric-only column is almost always
-                    # wrapped name text ("small" under an STT span).
                     desc_toks.append(token)
                     saw_letter = True
                 elif role in {"code", "unit"}:
-                    continue  # own column: never part of the item name
+                    continue
                 elif re.search(r"[A-Za-zÀ-ỹ]{2,}", stripped):
-                    # Long word text is a product name even when its x-center
-                    # lands in a numeric column ("SR: 2.4MM STARWELD RED
-                    # HEAD TUNGSTEN ROD" spans the qty column).
                     desc_toks.append(token)
                     saw_letter = True
                 elif re.search(r"[A-Za-zÀ-ỹ]", stripped) and not re.fullmatch(r"(?i)(?:rm|usd|myr|sgd)", stripped):
@@ -887,16 +757,10 @@ class KIEExtractor:
         if qty is None:
             if price and amount and abs(amount / price - round(amount / price)) <= max(0.05, 0.01 * amount):
                 qty = round(amount / price, 3)
-                # qty*price reproduces the amount even without an explicit
-                # quantity cell ("SR: 2.4MM ... ROD  55.00  55.00") — that IS
-                # the row math.
                 if qty and price and abs(qty * price - amount) <= max(0.05, 0.02 * abs(amount)):
                     math_ok = True
             else:
                 qty = 1.0
-        # A straggler summary row ("Tổng số lượng: 5") resolves to a tiny
-        # non-math amount; real line items either satisfy the row math or
-        # carry a money-scale amount.
         if not math_ok and (amount is None or amount < self.MIN_ITEM_MONEY):
             return None
         if not (0 < qty <= 100000) or (price is not None and price < 0) or (amount is not None and amount < 0):
@@ -941,10 +805,6 @@ class KIEExtractor:
         qty = qty_values[-1] if qty_values else None
         price = price_values[-1] if price_values else None
         amount = amount_values[-1] if amount_values else None
-        # Borderless receipts glue whole rows into one box ("1 850,000
-        # 850,000", "20,000 100,000"), and those merged boxes land in
-        # whichever numeric column they overlap — so search consecutive
-        # triples across BOTH columns for qty*price=amount.
         if not qty_values:
             combined = price_values + amount_values
             if len(combined) >= 3:
@@ -954,10 +814,7 @@ class KIEExtractor:
                         return q, p, a, True
         return qty, price, amount, False
 
-    # ------------------------------------------------- legacy line items
-
     def _legacy_items(self, lines: list[_Line], skip_from: int) -> list[LineItem]:
-        """Regex fallback for receipts without a detectable table header."""
         items: list[LineItem] = []
         for index, line in enumerate(lines):
             if index >= skip_from:
@@ -1010,10 +867,7 @@ class KIEExtractor:
             )
         return items
 
-    # ------------------------------------------------------ field helpers
-
     def _line_amount(self, line: _Line, label_seg_index: int, decimal_dot: bool | None) -> tuple[float | None, list[_T]]:
-        """Rightmost numeric token at/after the label segment of the line."""
         candidates: list[tuple[int, _T, float]] = []
         for seg_index, seg in enumerate(line.segs):
             if seg_index < label_seg_index:
@@ -1054,11 +908,6 @@ class KIEExtractor:
             excluded = False
             for _name, exclude_label_set in exclude_labels:
                 if self._label_score(exclude_label_set, line.text) is not None:
-                    # An exclusion only yields when the excluding label beats a
-                    # STRONG (exact) match of this field's own label — "tiền
-                    # hàng" fuzzily matching inside "tổng tiền thanh toán" must
-                    # not kill the total, but "(Excluded GST)" must not feed
-                    # the tax field either.
                     exc_score = self._label_score(exclude_label_set, line.text)
                     if score is not None and score >= 99.0 and score >= exc_score:
                         continue
@@ -1119,7 +968,6 @@ class KIEExtractor:
             for seg_index, seg in enumerate(line.segs):
                 if self._label_score(labels, seg.text) is None:
                     continue
-                # (1) same segment, text after the label
                 raw_value = self._value_after_label(seg.text, labels)
                 if raw_value and value_pattern:
                     found = value_pattern.search(raw_value)
@@ -1128,11 +976,9 @@ class KIEExtractor:
                     ocr_conf = min(t.conf for t in seg.toks)
                     weight = METHOD_WEIGHTS["labeled_inline"]
                     return _Field(raw_value, ocr_conf, round(min(1.0, ocr_conf * METHOD_WEIGHTS["labeled_inline"]), 3), "labeled_inline", [t.idx for t in seg.toks])
-                # (2) next segment to the right on the same visual line
                 if "labeled_right" in allowed_methods and seg_index + 1 < len(line.segs):
                     right = line.segs[seg_index + 1]
                     raw_value = right.text.strip(" :.-")
-                    # A neighbouring label ("THANH TOÁN CHO:") is not a value.
                     if raw_value and self._classify_line(raw_value) is None and not _VALUE_SEG_REJECT.search(raw_value):
                         if value_pattern:
                             found = value_pattern.search(raw_value)
@@ -1144,7 +990,6 @@ class KIEExtractor:
                             ocr_conf = min(t.conf for t in right.toks)
                             weight = METHOD_WEIGHTS["labeled_right"]
                             return _Field(raw_value, ocr_conf, round(min(1.0, ocr_conf * weight), 3), "labeled_right", [t.idx for t in right.toks])
-                # (3) value directly below the label, in the same column
                 if "labeled_below" in allowed_methods:
                     for below_index in range(index + 1, min(index + 4, end)):
                         below = lines[below_index]
@@ -1154,7 +999,7 @@ class KIEExtractor:
                         for below_tok in below.toks:
                             below_roles |= self._role_keyword_match(below_tok.text)
                         if len(below_roles) >= 2:
-                            break  # ran into the goods-table header
+                            break
                         if _DATE_LINE.search(below.text) and labels is not self.LABELS["address"]:
                             continue
                         overlap = min(seg.x2, below.box[2]) - max(seg.x1, below.box[0])
@@ -1174,8 +1019,6 @@ class KIEExtractor:
                         weight = METHOD_WEIGHTS["labeled_below"]
                         return _Field(raw_value, ocr_conf, round(min(1.0, ocr_conf * weight), 3), "labeled_below", [t.idx for t in candidate_seg.toks])
         return None
-
-    # ----------------------------------------------------- party fields
 
     def _business_score(self, text: str) -> float:
         folded = self._fold(text)
@@ -1208,13 +1051,7 @@ class KIEExtractor:
     )
 
     def _digit_blocks_shop_name(self, text: str, folded: str) -> bool:
-        """Whether digits in `text` prove it is not a merchant name.
-
-        Most names are digit-free ("BOOK TA K ... SDN BHD"), so a digit is a
-        strong signal of a money/date/id line. Real shop names do carry them
-        though ("CỬA HÀNG P9", "7-ELEVEN"), so exempt text that still reads as
-        a business name: a commerce hint plus letters outnumbering digits.
-        """
+        """Số trong tên thường là dòng tiền/ngày/mã, trừ khi vẫn là tên cửa hàng."""
         if not re.search(r"\d", text):
             return False
         if not any(hint in folded for hint in _BUSINESS_HINTS):
@@ -1225,7 +1062,6 @@ class KIEExtractor:
         return letters <= digits
 
     def _seller_name_from_line(self, line: _Line) -> tuple[str, list[_Seg], float] | None:
-        """Digit-free, timestamp-free text of `line` scored as a shop name."""
         name_segs: list[_Seg] = []
         for seg in line.segs:
             if self._label_score(self.LABELS["timestamp"], seg.text) is not None:
@@ -1233,8 +1069,6 @@ class KIEExtractor:
             folded_seg = self._fold(seg.text)
             if self._digit_blocks_shop_name(seg.text, folded_seg):
                 continue
-            # Label lines ("Tên đơn vị (Company's name):", "Tổng tiền:",
-            # "Mã số thuế:") are structure, never the shop name.
             if (
                 self._label_score(self.LABELS["seller"], seg.text) is not None
                 or self._label_score(self.LABELS["buyer"], seg.text) is not None
@@ -1251,12 +1085,10 @@ class KIEExtractor:
             return None
         folded = self._fold(seg_text)
         if _TITLE_LINE.search(folded):
-            return None  # document titles are not shop names
+            return None
         hints = sum(1 for hint in _BUSINESS_HINTS if hint in folded)
         letters = [c for c in seg_text if c.isalpha()]
         words = [w for w in seg_text.split() if re.search(r"[A-Za-zÀ-ỹ]", w)]
-        # Column-header vocabulary is structure, never a shop name
-        # ("(No.) (Description) (Unit) (Quantity) (Unit price) (Amount)").
         header_roles: set[str] = set()
         for token in name_segs:
             header_roles |= self._role_keyword_match(token.text)
@@ -1265,18 +1097,10 @@ class KIEExtractor:
         if hints == 0:
             uppers = sum(1 for c in letters if c.isupper()) if letters else 0.0
             if not (letters and uppers / len(letters) >= 0.9 and len(letters) >= 6 and len(words) >= 3):
-                # Without a business hint only a clearly shouting multi-word
-                # name qualifies ("CƠM NIÊU AN NHIÊN"), not "Số HD:" labels.
                 return None
         return seg_text, name_segs, self._business_score(seg_text)
 
     def _seller_from_header(self, lines: list[_Line], end: int) -> tuple[_Field, set[int]] | None:
-        """Business-name inference for the merchant header block.
-
-        Picks the topmost line with a strong business-name signal, keeps
-        digit-free continuation lines (OCR splits a long shop name), and
-        ignores label-bearing segments (a date on the same visual line).
-        """
         pitch = self._line_pitch(lines)
         chosen: tuple[float, _Field, set[int]] | None = None
         for index in range(end):
@@ -1290,8 +1114,6 @@ class KIEExtractor:
             seg_text, name_segs, score = inferred
             if score < 1.0:
                 continue
-            # The merchant header is the TOPMOST strong business line — deeper
-            # company-looking lines (buyer blocks) must not win.
             name_parts = [normalize_text(seg_text)]
             box_ids = [t.idx for seg in name_segs for t in seg.toks]
             used = {index}
@@ -1335,8 +1157,6 @@ class KIEExtractor:
             folded = self._fold(line.text)
             if any(h in folded for h in ("document", "receipt", "invoice", "cash bill", "cashier", "member", "gst", "tax", "vat", "mst", "date", "ngày", "ngay")):
                 continue
-            # Label lines ("Tên đơn vi (Company's name):") are structure —
-            # their 'company' hint must not count as a buyer name.
             if (
                 self._label_score(self.LABELS["buyer"], line.text) is not None
                 or self._label_score(self.LABELS["seller"], line.text) is not None
@@ -1348,7 +1168,7 @@ class KIEExtractor:
             for token in line.toks:
                 header_roles |= self._role_keyword_match(token.text)
             if len(header_roles) >= 2 or "desc" in header_roles:
-                continue  # goods-table header row
+                continue
             if re.search(r"\d", line.text) or _PHONE_LINE.search(line.text):
                 continue
             if self._business_score(line.text) < 2.0:
@@ -1366,9 +1186,6 @@ class KIEExtractor:
         return None
 
     def _seller_from_footer(self, lines: list[_Line], start: int) -> tuple[_Field, set[int]] | None:
-        """Restaurant receipts print the shop name at the BOTTOM ("GAI GARDEN
-        COFFEE & TEA" under the totals). Scan the post-summary footer for the
-        topmost strong business line, skipping address/contact boilerplate."""
         for index in range(max(0, start), len(lines)):
             line = lines[index]
             folded = self._fold(line.text)
@@ -1395,8 +1212,6 @@ class KIEExtractor:
             return fld, {index}
         return None
 
-    # ------------------------------------------------------- run fields
-
     def _extract_address_run(
         self,
         lines: list[_Line],
@@ -1404,12 +1219,6 @@ class KIEExtractor:
         anchor_idx: int | None,
         anchor_x: tuple[float, float] | None = None,
     ) -> _Field | None:
-        """Collect the address block below a party (seller/buyer) line.
-
-        `anchor_x` pins the party's column: on two-column headers the value
-        segment's x-range keeps the run inside its own column instead of the
-        widest (possibly right-hand) segment of the anchor line.
-        """
         if anchor_idx is None or anchor_idx + 1 >= end:
             return None
         anchor = lines[anchor_idx]
@@ -1427,7 +1236,6 @@ class KIEExtractor:
             line = lines[index]
             if line.y1 - lines[index - 1].y2 > 2.5 * pitch:
                 break
-            # Keep only the segments inside the party's column.
             if len(line.segs) > 1:
                 segs = [
                     s for s in line.segs
@@ -1437,8 +1245,6 @@ class KIEExtractor:
                 segs = list(line.segs)
             text = " ".join(s.text for s in segs)
             folded = self._fold(text)
-            # Phone/tax-id lines and receipt- or invoice-number lines (OCR may
-            # mangle the label: "Recelpt #: CS...") are never address parts.
             if (
                 _PHONE_LINE.search(text)
                 or _TAXID_LABEL_LINE.search(text)
@@ -1486,11 +1292,6 @@ class KIEExtractor:
                 if not raw:
                     continue
                 value_text = raw
-                # A single OCR block like "Date. 09/02/2018 Time:08:32:00"
-                # splits at the clock's colon, so the raw value can hold only
-                # the time. When the raw value carries no date, rebuild it
-                # from the whole segment and fold a Time/Thời gian marker
-                # into a plain separator.
                 if not _DATEISH_VALUE.search(value_text):
                     rebuilt = re.sub(
                         r"^.*?\b(?:date|dated|ng[àa]y|ngay)\b\s*[:.\-]?\s*",
@@ -1505,7 +1306,6 @@ class KIEExtractor:
                 if not _TIME_PATTERN.search(value_text):
                     for j in range(max(0, index - 3), min(end, index + 4)):
                         if j == index:
-                            # clock in a sibling segment of the same visual line
                             for other_seg in line.segs:
                                 if other_seg is seg:
                                     continue
@@ -1556,8 +1356,6 @@ class KIEExtractor:
             line = lines[index]
             if _PHONE_LINE.search(line.text):
                 continue
-            # "Tỷ giá 1CNY=3213VND, tk so 305621239840" is a note line; its
-            # 12-digit account number is not a tax id.
             if re.search(r"(?:t[ưu]y\s*gi[áa]|tk\s*s[oô]|t[àa]i kho[ảa]n)", line.text, flags=re.IGNORECASE):
                 continue
             found = _TAXID_VALUE.search(line.text)
@@ -1568,24 +1366,17 @@ class KIEExtractor:
 
     def _first_summary_line(self, lines: list[_Line]) -> int:
         for index, line in enumerate(lines):
-            # Document titles and label-only lines are not the money summary.
             if _TITLE_LINE.search(self._fold(line.text)):
                 continue
             if not any(_is_amountish(t.text) for t in line.toks):
                 continue
             if _TAXID_LABEL_LINE.search(line.text):
-                # "GST Reg No: 789417-W"/"MST: 0311234567" are identifier
-                # lines — any taxid-shaped token marks them, so they must not
-                # start the money summary. A taxid-labeled line with only
-                # money values ("Thuế VAT: 8.500") still does.
                 amountish = [t.text for t in line.toks if _is_amountish(t.text)]
                 if any(_TAXID_VALUE.search(v) for v in amountish):
                     continue
             if self._is_summary_line(line.text):
                 return index
         return len(lines)
-
-    # --------------------------------------------------------- orchestration
 
     def extract_with_details(
         self, tokens: list[OCRToken], currency: str | None = None
@@ -1601,11 +1392,8 @@ class KIEExtractor:
         else:
             summary_start = self._first_summary_line(lines)
             items = self._legacy_items(lines, summary_start)
-        # Address blocks live between the party headers and the item table;
-        # never let an address run wander into the goods grid.
         addr_end = min(summary_start, header[0]) if header else summary_start
 
-        # --- seller -------------------------------------------------------
         seller_fld = self._extract_labeled_text(
             lines, self.LABELS["seller"], 0, summary_start, allowed_methods=("labeled_inline", "labeled_right")
         )
@@ -1621,18 +1409,11 @@ class KIEExtractor:
                 seller_fld, seller_used = inferred
                 seller_idx = min(seller_used) if seller_used else None
         if seller_fld is None:
-            # Restaurant receipts print the shop name in the footer.
             footer = self._seller_from_footer(lines, summary_start)
             if footer:
                 seller_fld, seller_used = footer
                 seller_idx = min(seller_used) if seller_used else None
 
-        # --- buyer --------------------------------------------------------
-        # VAT invoices carry both a person label ("Họ tên người mua hàng")
-        # and a company label ("Tên đơn vị"); the company is the invoice's
-        # buyer, so try company labels first and fall back to the generic
-        # set. Seller-labeled lines are excluded either way — "Đơn vị bán
-        # hàng" fuzzily matches "đơn vị mua" at exactly the 80.0 threshold.
         buyer_fld = self._extract_labeled_text(
             lines, self.LABELS["buyer_company"], 0, summary_start, allowed_methods=("labeled_inline", "labeled_right"),
             exclude_regex=_SELLER_LINE_EXCLUDE,
@@ -1650,9 +1431,7 @@ class KIEExtractor:
             if buyer_fld and buyer_fld.box_ids:
                 buyer_idx = self._line_index_of(lines, buyer_fld.box_ids[0])
 
-        # --- addresses ----------------------------------------------------
         def value_xrange(fld: _Field | None) -> tuple[float, float] | None:
-            """x-range of the segment that produced `fld` (column anchor)."""
             if not fld or not fld.box_ids:
                 return None
             want = set(fld.box_ids)
@@ -1672,13 +1451,10 @@ class KIEExtractor:
             else None
         )
 
-        # --- identifiers ----------------------------------------------------
         invoice_id_fld = self._extract_labeled_text(
             lines, self.LABELS["invoice_id"], 0, summary_start, value_pattern=_ID_VALUE_PATTERN, allowed_methods=("labeled_inline", "labeled_right"),
             exclude_regex=_ID_LINE_EXCLUDE,
         )
-        # Vietnamese VAT triple: "Số" is the invoice number (invoice_id),
-        # "Ký hiệu" the printed series, "Mẫu số" the government form template.
         invoice_series_fld = self._extract_labeled_text(
             lines, self.LABELS["invoice_series"], 0, summary_start, value_pattern=_ID_VALUE_PATTERN, allowed_methods=("labeled_inline", "labeled_right"),
             exclude_regex=_FORM_LINE_EXCLUDE,
@@ -1710,7 +1486,6 @@ class KIEExtractor:
         currency_fld = self._extract_currency(lines)
         currency_seen = currency or (str(currency_fld.value) if currency_fld else None)
 
-        # --- money fields (summary region) ---------------------------------
         subtotal_fld = self._extract_money_field(lines, self.LABELS["subtotal"], start=summary_start, currency=currency_seen)
         tax_fld = self._extract_money_field(
             lines,
@@ -1718,7 +1493,7 @@ class KIEExtractor:
             start=summary_start,
             currency=currency_seen,
             exclude_labels=(("#taxid", self.LABELS["tax_id"]), ("#subtotal", self.LABELS["subtotal"])),
-            exclude_regex=_TAX_RATE_LINE,  # "Thuế suất GTGT: 10%" is a rate, not an amount
+            exclude_regex=_TAX_RATE_LINE,
         )
         discount_fld = self._extract_money_field(lines, self.LABELS["discount"], start=summary_start, currency=currency_seen)
         total_fld = self._extract_money_field(
@@ -1827,13 +1602,10 @@ class KIEExtractor:
         invoice, boxes, raw_text, _details = self.extract_with_details(tokens)
         return invoice, boxes, raw_text
 
-
 def _is_amountish(text: str) -> bool:
     folded = unicodedata.normalize("NFKC", str(text or "")).casefold()
     digits = re.sub(r"[^0-9]", "", folded)
     return bool(digits) and len(digits) >= 2
 
-
 def extract(tokens: list[OCRToken]) -> tuple[InvoiceData, list[dict[str, Any]], str]:
-    """Backwards-compatible 3-tuple wrapper over extract_with_details."""
     return KIEExtractor().extract(tokens)

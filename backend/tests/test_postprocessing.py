@@ -9,18 +9,15 @@ from backend.app.idp_engine.ocr_detector import OCRDetector, OCRToken, OCRUnavai
 from backend.app.idp_engine.postprocessor import normalize_datetime, normalize_money, validate_invoice
 from backend.app.schemas.invoice import InvoiceData, LineItem
 
-
 def test_money_and_date_normalization():
     assert normalize_money("93.500 ₫") == 93500
     assert normalize_money("1.234,56") == 1234.56
     assert normalize_money("1O.OOO") == 10000
     assert normalize_datetime("22/10/2026 14:30") == datetime(2026, 10, 22, 14, 30)
 
-
 def test_vietnamese_long_form_date_parses():
     assert normalize_datetime("Ngày 16 tháng 6 năm 2025") == datetime(2025, 6, 16)
     assert normalize_datetime("ngay 16 thang 6 nam 2025") == datetime(2025, 6, 16)
-
 
 def test_math_validation_marks_mismatch_and_low_confidence():
     data = InvoiceData(
@@ -35,11 +32,10 @@ def test_math_validation_marks_mismatch_and_low_confidence():
     assert result.math.passed is False
     assert result.warnings
 
-
 def test_validation_prefers_item_sum_over_misread_subtotal():
     data = InvoiceData(
         seller="ABC",
-        subtotal=3000678.0,  # OCR mangled the subtotal block
+        subtotal=3000678.0,
         items=[
             LineItem(name="A", quantity=1, unit_price=3000000, amount=3000000),
             LineItem(name="B", quantity=2, unit_price=3000000, amount=6000000),
@@ -51,7 +47,6 @@ def test_validation_prefers_item_sum_over_misread_subtotal():
     assert result.math.expected_total == 12000000
     assert result.math.passed is True
     assert any("Tạm tính" in warning for warning in result.warnings)
-
 
 def test_validation_reports_line_math_and_severity():
     data = InvoiceData(
@@ -69,7 +64,6 @@ def test_validation_reports_line_math_and_severity():
     assert any(issue.code == "line_math_mismatch" and issue.severity == "error" for issue in result.issues)
     assert any(issue.code == "invalid_tax_id" for issue in result.issues)
     assert result.status == "NEEDS_REVIEW"
-
 
 def test_validation_distinguishes_explicit_zero_from_missing():
     zero_tax = InvoiceData(
@@ -101,11 +95,9 @@ def test_validation_distinguishes_explicit_zero_from_missing():
     assert len(boxes) == len(tokens)
     assert "Cà phê sữa" in raw_text
 
-
 def test_kie_merges_column_tokens_into_visual_lines():
-    """PP-OCR det returns one box per column cell; KIE must reassemble rows."""
     tokens = [
-        OCRToken("Tng cng:", [620, 1046, 800, 1090], 1.0),      # OCR dropped vowels
+        OCRToken("Tng cng:", [620, 1046, 800, 1090], 1.0),
         OCRToken("12.000.000đ", [862, 1052, 1050, 1100], 0.965),
         OCRToken("Tip cn (Tiu thuyt)", [126, 660, 400, 700], 0.997),
         OCRToken("1", [421, 668, 435, 700], 1.0),
@@ -113,17 +105,13 @@ def test_kie_merges_column_tokens_into_visual_lines():
         OCRToken("3.000.000đ", [860, 668, 1000, 700], 0.948),
     ]
     data, boxes, raw_text = KIEExtractor().extract(tokens)
-    # Column cells merged into one line before the rules run.
     assert "Tip cn (Tiu thuyt) 1 3.000.000đ 3.000.000đ" in raw_text
     assert len(data.items) == 1
     assert data.items[0].quantity == 1
     assert data.items[0].unit_price == 3000000
     assert data.items[0].amount == 3000000
-    # Fuzzy label recovery for the vowel-dropped total label.
     assert data.total_cost == 12000000
-    # Overlay still receives one box per original token.
     assert len(boxes) == len(tokens)
-
 
 def test_kie_reads_glued_currency_and_ocr_d_suffix():
     tokens = [
@@ -134,7 +122,6 @@ def test_kie_reads_glued_currency_and_ocr_d_suffix():
     assert [item.amount for item in data.items] == [6000000, 3000000]
     assert data.items[1].unit_price == 3000000
 
-
 def test_kie_rejects_phone_numbers_as_items():
     tokens = [
         OCRToken("123 Đưng ABC, +84 912 345 678", [100, 1400, 700, 1450], 0.95),
@@ -142,7 +129,6 @@ def test_kie_rejects_phone_numbers_as_items():
     ]
     data, _, _ = KIEExtractor().extract(tokens)
     assert data.items == []
-
 
 def test_kie_three_field_rows_and_wrapped_parenthetical_names():
     tokens = [
@@ -154,7 +140,6 @@ def test_kie_three_field_rows_and_wrapped_parenthetical_names():
     assert by_name["Chic áo màu đen"].quantity == 2
     assert by_name["Chic áo màu đen"].unit_price == 3000000
     assert by_name["Cà phê"].amount == 60000
-
 
 def test_sidecar_boxes_spread_across_full_height():
     from pathlib import Path
@@ -173,9 +158,7 @@ def test_sidecar_boxes_spread_across_full_height():
         assert tokens[0].box[1] == 0
         assert tokens[-1].box[1] == pytest.approx(height * 3 / 4, rel=0.01)
         assert tokens[-1].box[3] <= height
-        # Boxes span the full row band instead of stacking in the top 28px.
         assert all(token.box[3] - token.box[1] > height / 8 for token in tokens)
-
 
 def test_strict_real_mode_raises_when_paddle_missing():
     detector = OCRDetector.__new__(OCRDetector)
@@ -187,13 +170,12 @@ def test_strict_real_mode_raises_when_paddle_missing():
     with pytest.raises(OCRUnavailableError):
         detector.detect([])
 
-
 def test_non_strict_detector_falls_back_to_sidecar(tmp_path):
     import numpy as np
     from backend.app.idp_engine.preprocessor import PreprocessResult, PreprocessMetadata
 
     detector = OCRDetector(use_paddle=False, strict=False)
-    image_path = tmp_path / "receipt.png"  # noqa: F841 - sidecar is looked up from this path
+    image_path = tmp_path / "receipt.png"  # noqa: F841
     image_path.with_suffix(".txt").write_text("Tổng cộng: 60.000\n", encoding="utf-8")
     gray = np.full((200, 300), 255, dtype=np.uint8)
     processed = PreprocessResult(

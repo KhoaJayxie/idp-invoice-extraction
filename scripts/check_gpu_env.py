@@ -1,12 +1,6 @@
-"""Verify the Python / Paddle / CUDA / NVIDIA driver chain for IDP V2.
+"""Kiểm tra chuỗi Python / Paddle / CUDA / driver NVIDIA cho OCR real mode.
 
-Run before the first real-mode OCR use (from the project root, venv active):
-
-    python scripts/check_gpu_env.py
-
-Exit code 0 means everything needed for GPU OCR is present; 1 means the GPU
-path is unavailable (the app will fall back to CPU) or the environment is
-broken; 2 means Python-level problems (paddle not importable).
+Exit 0: sẵn sàng chạy GPU. Exit 1: rơi về CPU. Exit 2: lỗi import paddle.
 """
 
 from __future__ import annotations
@@ -23,12 +17,10 @@ PASS = "PASS"
 FAIL = "FAIL"
 WARN = "WARN"
 
-
 def check(label: str, ok: bool, detail: str, warn_only: bool = False) -> bool:
     status = PASS if ok else (WARN if warn_only else FAIL)
     print(f"[{status}] {label}: {detail}")
     return ok or warn_only
-
 
 def main() -> int:
     print("IDP V2 environment check")
@@ -56,7 +48,7 @@ def main() -> int:
         except Exception as exc:  # pragma: no cover
             check("NVIDIA driver", False, f"nvidia-smi failed: {exc}", warn_only=True)
     else:
-        check("NVIDIA driver", False, "nvidia-smi not found — GPU OCR unavailable", warn_only=True)
+        check("NVIDIA driver", False, "nvidia-smi not found - GPU OCR unavailable", warn_only=True)
 
     try:
         import paddle
@@ -89,8 +81,8 @@ def main() -> int:
             check(
                 "GPU inference",
                 True,
-                f"{paddle.device.get_device()} · compute capability "
-                f"{capability[0]}.{capability[1]} · matmul OK",
+                f"{paddle.device.get_device()} - compute capability "
+                f"{capability[0]}.{capability[1]} - matmul OK",
             )
             try:
                 paddle.utils.run_check()
@@ -120,11 +112,10 @@ def main() -> int:
 
     print("=" * 78)
     if gpu_ok:
-        print("Result: READY — real-mode OCR will run on the GPU.")
+        print("Result: READY - real-mode OCR will run on the GPU.")
         return 0
-    print("Result: CPU FALLBACK — real-mode OCR works but will run on the CPU.")
+    print("Result: CPU FALLBACK - real-mode OCR works but will run on the CPU.")
     return 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

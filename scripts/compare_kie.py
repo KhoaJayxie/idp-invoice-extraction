@@ -1,12 +1,6 @@
-"""Compare KIE extraction before vs. after the spatial-KIE rewrite.
+"""So sánh kết quả KIE trước và sau khi viết lại engine KIE theo bố cục.
 
-Loads the BEFORE baseline (evaluation/fixtures/before_kie_results.json —
-captured from the pre-rewrite extractor on the same real OCR token dumps),
-re-runs the current extractor over ``evaluation/fixtures/ocr_tokens/*.json``
-(real PaddleOCR output, no mocks), and scores both against the
-hand-transcribed ground truth (evaluation/fixtures/kie_ground_truth.json).
-
-Usage: python scripts/compare_kie.py
+Chấm điểm cả hai bản theo ground truth đánh tay trong evaluation/fixtures/.
 """
 
 from __future__ import annotations
@@ -30,12 +24,10 @@ TEXT_FIELDS = ("seller", "buyer", "address", "buyer_address", "tax_id", "buyer_t
 NUMBER_FIELDS = ("subtotal", "tax", "discount", "total_cost")
 MONEY_TOL = 0.011
 
-
 def load_tokens(name: str) -> list[OCRToken]:
     dump = json.loads((FIXTURES / "ocr_tokens" / f"{name}.json").read_text(encoding="utf-8"))
     rows = dump["tokens"] if isinstance(dump, dict) else dump
     return [OCRToken(t["text"], t["box"], t["confidence"]) for t in rows]
-
 
 def norm_text(value: str | None) -> str:
     import unicodedata
@@ -45,7 +37,6 @@ def norm_text(value: str | None) -> str:
     text = unicodedata.normalize("NFC", str(value)).casefold()
     return " ".join(text.split())
 
-
 def items_tuple(items: list[LineItem | dict]) -> list[tuple[str, float, float, float]]:
     rows = []
     for item in items:
@@ -54,7 +45,6 @@ def items_tuple(items: list[LineItem | dict]) -> list[tuple[str, float, float, f
         else:
             rows.append((norm_text(item.name), float(item.quantity), float(item.unit_price), float(item.amount)))
     return rows
-
 
 def field_hits(prediction: dict, truth: dict) -> tuple[list[str], list[str]]:
     """Return (correct_fields, wrong_fields) over all KIE entity fields."""
@@ -81,7 +71,6 @@ def field_hits(prediction: dict, truth: dict) -> tuple[list[str], list[str]]:
     else:
         wrong.append("items")
     return correct, wrong
-
 
 def main() -> int:
     truth = json.loads((FIXTURES / "kie_ground_truth.json").read_text(encoding="utf-8"))
@@ -117,7 +106,7 @@ def main() -> int:
                 before_correct += 1
             if field in after_ok:
                 after_correct += 1
-            cells.append(f"{b}→{a}")
+            cells.append(f"{b}->{a}")
         field_total += len(names)
         print(f"{field:<14}" + "".join(f"{cell:>28}" for cell in cells))
     print("-" * (14 + 28 * len(names)))
@@ -128,7 +117,6 @@ def main() -> int:
     out.write_text(json.dumps(after, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"\nwrote {out.relative_to(PROJECT_ROOT)}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

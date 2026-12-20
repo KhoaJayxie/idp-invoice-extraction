@@ -7,14 +7,12 @@ if str(ROOT) not in sys.path:
 
 from evaluation.benchmark_runner import load_manifest, run_benchmark, score_records
 
-
 def _record(expected, predicted, status="VALIDATED"):
     return {
         "truth": expected,
         "prediction": predicted,
         "validation_status": status,
     }
-
 
 def test_score_records_uses_numeric_tolerance_and_reports_items():
     record = _record(
@@ -39,7 +37,6 @@ def test_score_records_uses_numeric_tolerance_and_reports_items():
     assert metrics["exact_match"] == 1.0
     assert metrics["validation_failure_rate"] == 0.0
 
-
 def test_score_records_distinguishes_missing_fields_from_false_positives():
     metrics = score_records(
         [
@@ -57,7 +54,6 @@ def test_score_records_distinguishes_missing_fields_from_false_positives():
     assert buyer["tp"] == 0 and buyer["fp"] == 1 and buyer["fn"] == 0
     assert metrics["validation_failure_rate"] == 1.0
 
-
 def test_run_benchmark_respects_manifest_split_and_marks_unavailable_strategies():
     result = run_benchmark(
         ROOT / "evaluation" / "benchmark_manifest.json",
@@ -71,7 +67,6 @@ def test_run_benchmark_respects_manifest_split_and_marks_unavailable_strategies(
     assert result["strategies"]["hybrid"]["status"] == "unavailable"
     assert "ảnh gốc" in result["strategies"]["vlm"]["reason"]
     assert result["strategies"]["vlm"]["metrics"]["samples"] == 0
-
 
 def test_manifest_has_frozen_dev_and_test_splits():
     manifest = load_manifest(ROOT / "evaluation" / "benchmark_manifest.json")

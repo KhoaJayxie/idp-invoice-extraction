@@ -10,11 +10,9 @@ from fastapi.testclient import TestClient
 
 from backend.app.main import app
 
-
 @pytest.fixture
 def client():
     return TestClient(app)
-
 
 def make_png() -> bytes:
     image = np.full((240, 180, 3), 255, dtype=np.uint8)
@@ -22,7 +20,6 @@ def make_png() -> bytes:
     success, encoded = cv2.imencode(".png", image)
     assert success
     return encoded.tobytes()
-
 
 def test_health_and_preprocess_preview(client):
     response = client.get("/health")
@@ -36,7 +33,6 @@ def test_health_and_preprocess_preview(client):
     body = response.json()
     assert body["original"].startswith("data:image/")
     assert body["metadata"]["processed_width"] > 0
-
 
 def test_review_workflow_preserves_prediction_and_records_history(client):
     payload = {
@@ -70,18 +66,16 @@ def test_review_workflow_preserves_prediction_and_records_history(client):
     assert client.get(f"/api/invoices/{invoice_id}").json()["status"] == "VERIFIED"
     assert client.get(f"/api/invoices/{invoice_id}/review-history").json() == body["correction_history"]
 
-
 def test_review_action_rejects_invalid_status(client):
     created = client.post("/api/invoices", json={"seller": "Shop", "status": "NEEDS_REVIEW"})
     assert created.status_code == 201
     response = client.post(f"/api/invoices/{created.json()['id']}/review", json={"status": "VALIDATED"})
     assert response.status_code == 422
 
-
 def test_validation_blocks_verification_and_duplicate_override(client):
     payload = {
-        "invoice_id": "P6-001",
-        "seller": "P6 SHOP",
+        "invoice_id": "HD-101",
+        "seller": "SHOP ABC",
         "timestamp": "2026-01-01T10:00:00",
         "subtotal": 100,
         "tax": 8,
@@ -107,13 +101,11 @@ def test_validation_blocks_verification_and_duplicate_override(client):
     assert verified.json()["status"] == "VERIFIED"
     assert verified.json()["validation_override"] is True
 
-
 def test_duplicate_override_requires_reason(client):
-    base = {"invoice_id": "P6-002", "seller": "P6 SHOP", "file_hash": "b" * 64, "total_cost": 10, "validation_override": True, "validation_override_reason": "Đối chiếu thủ công"}
+    base = {"invoice_id": "HD-102", "seller": "SHOP ABC", "file_hash": "b" * 64, "total_cost": 10, "validation_override": True, "validation_override_reason": "Đối chiếu thủ công"}
     assert client.post("/api/invoices", json=base).status_code == 201
     duplicate = client.post("/api/invoices", json={**base, "duplicate_override": True})
     assert duplicate.status_code == 422
-
 
 def test_ocr_status_does_not_warm_up_when_optional_paddle_is_missing(client, monkeypatch):
     from backend.app.api import routes
@@ -126,7 +118,6 @@ def test_ocr_status_does_not_warm_up_when_optional_paddle_is_missing(client, mon
     assert body["engine"]["backend"] == "paddleocr"
     assert body["engine"]["device"] == "unavailable"
     assert "paddle" in body["warning"]
-
 
 def test_extract_returns_503_in_strict_real_mode_without_engine(client, monkeypatch):
     from backend.app.api import routes
@@ -145,7 +136,6 @@ def test_extract_returns_503_in_strict_real_mode_without_engine(client, monkeypa
     )
     assert response.status_code == 503
     assert "real mode" in response.json()["detail"]
-
 
 def test_extract_boxes_stay_within_processed_bounds(client):
     text = "\n".join([
@@ -188,7 +178,7 @@ def test_extract_boxes_stay_within_processed_bounds(client):
     extracted = response.json()
     assert extracted["invoice"]["invoice_id"] == "HD-API-01"
     assert extracted["invoice"]["total_cost"] == 66000
-    assert extracted["status"] == "NEEDS_REVIEW"  # sidecar confidence is intentionally 0.55
+    assert extracted["status"] == "NEEDS_REVIEW"
 
     payload = extracted["invoice"] | {
         "status": "VALIDATED",

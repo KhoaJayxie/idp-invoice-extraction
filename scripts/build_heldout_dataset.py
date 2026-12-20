@@ -1,25 +1,8 @@
-"""Build the P9 held-out dataset from real SROIE receipts + degraded variants.
+"""Dựng bộ dữ liệu held-out từ ảnh hóa đơn thật (SROIE + một hóa đơn tiếng Việt).
 
-Sources (all real, no synthetic invoices):
-  * sav7669/sroie_data_set  -> receipt photo + per-token OCR boxes + key fields
-    (company / date / address / total). The box CSV is the OCR reference text,
-    so CER/WER are measured against what is actually printed on the receipt.
-  * All six evaluation groups are produced as *measured* image states:
-      clean        original photo
-      blurred      Gaussian blur, sigma tuned to a measured blur-score band
-      skewed       rotate around a white canvas at a measured deskew angle
-      low-light    brightness gamma + measured contrast
-      complex-layout  multi-column / long receipts, unmodified photo
-      multilingual    a real Vietnamese receipt (different script + language)
-
-Ground truth stays the printed SROIE key values. Only the four comparable
-fields (seller, timestamp, address, total_cost) are scored for SROIE receipts;
-Vietnamese receipts are scored on the fields their annotation defines.
-
-Leakage: receipts are imported only under this heldout/ tree and are never
-referenced by development fixtures or model fitting. A frozen manifest records
-the exact provenance of every row.
+Mỗi dòng manifest ghi lại nguồn gốc, chất lượng ảnh đo được và ground truth in trên hóa đơn.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -42,9 +25,6 @@ from backend.app.idp_engine.preprocessor import ImagePreprocessor, PreprocessCon
 
 SROIE_BASE = "https://huggingface.co/datasets/sav7669/sroie_data_set/resolve/main/data/"
 
-# Curated receipts, chosen from live OCR runs for readability and to spread
-# across layouts. The category is decided by MEASURED image metrics below, not
-# by this list — the "group" field is a hint that the generator verifies.
 CURATED = [
     {"stem": "sroie_000", "source": "000", "group": "clean", "note": "BOOK TA retail receipt, crisp flatbed"},
     {"stem": "sroie_001", "source": "001", "group": "clean", "note": "INDAH GIFT & HOME DECO, crisp"},
@@ -65,14 +45,12 @@ VN_PICKS = [
     },
 ]
 
-
 def _fetch(url: str) -> bytes:
     with urllib.request.urlopen(url, timeout=120) as response:
         return response.read()
 
-
 def _ocr_reference(box_csv: str) -> str:
-    """Reconstruct the printed text in reading order from the SROIE box CSV."""
+    """Dựng lại văn bản in theo thứ tự đọc từ box CSV của SROIE."""
     rows = []
     for line in box_csv.splitlines():
         parts = line.split(",", 8)
@@ -86,13 +64,11 @@ def _ocr_reference(box_csv: str) -> str:
     rows.sort(key=lambda item: (round(item[0] / 10), item[1]))
     return "\n".join(text for _y, _x, text in rows if text)
 
-
 def _decode(data: bytes) -> np.ndarray:
     image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         raise ValueError("cv2 could not decode the receipt image")
     return image
-
 
 def _encode(image: np.ndarray) -> bytes:
     ok, buf = cv2.imencode(".jpg", image, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
@@ -100,9 +76,7 @@ def _encode(image: np.ndarray) -> bytes:
         raise RuntimeError("jpeg encode failed")
     return buf.tobytes()
 
-
 def degrade(group: str, image: np.ndarray, seed: int) -> tuple[np.ndarray, dict]:
-    """Apply a deterministic, measured degradation for the requested group."""
     rng = np.random.default_rng(seed)
     info: dict = {}
     if group == "blurred":
@@ -129,7 +103,6 @@ def degrade(group: str, image: np.ndarray, seed: int) -> tuple[np.ndarray, dict]
     info["applied"] = "original photo (no degradation)"
     return image, info
 
-
 def _measure(path: Path, processor: ImagePreprocessor) -> dict:
     from backend.app.schemas.invoice import PreprocessOptions
 
@@ -144,10 +117,8 @@ def _measure(path: Path, processor: ImagePreprocessor) -> dict:
         "document_detected": bool(meta.document_detected),
     }
 
-
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
 
 def build(out_dir: Path, scratch: Path, pool_ocr: Path) -> dict:
     images = out_dir / "images"
@@ -164,8 +135,6 @@ def build(out_dir: Path, scratch: Path, pool_ocr: Path) -> dict:
 
         image = _decode(image_bytes)
         variant, degrade_info = degrade(entry["group"], image, seed=int(source))
-        # clean/complex-layout/multilingual groups keep the original pixels;
-        # the others are regenerated deterministically from the original.
         if entry["group"] in {"clean", "complex-layout", "multilingual"}:
             target_bytes = image_bytes
         else:
@@ -174,8 +143,6 @@ def build(out_dir: Path, scratch: Path, pool_ocr: Path) -> dict:
         target = images / f"{stem}.jpg"
         target.write_bytes(target_bytes)
 
-        # Token dump from the earlier live run (same source index) so the
-        # manifest can point at the exact OCR we measured.
         ocr_path = pool_ocr / f"{source}.json"
         tokens = json.loads(ocr_path.read_text(encoding="utf-8"))["tokens"] if ocr_path.exists() else []
 
@@ -252,8 +219,8 @@ def build(out_dir: Path, scratch: Path, pool_ocr: Path) -> dict:
         })
 
     manifest = {
-        "dataset": "p9_heldout_sroie_vn_v1",
-        "version": "p9-2026-12-07",
+        "dataset": "heldout_sroie_vn_v1",
+        "version": "2026-12-07",
         "description": "Real SROIE receipts + one real Vietnamese receipt, with measured degradation variants covering six groups.",
         "leakage_policy": "Rows live only under evaluation/heldout and are never used for KIE development. SROIE receipt 000 is a documented regression fixture (sroie_bookta); it is marked group=clean and its score is reported separately as non-independent.",
         "sources": {
@@ -266,9 +233,8 @@ def build(out_dir: Path, scratch: Path, pool_ocr: Path) -> dict:
     (out_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return manifest
 
-
 def _money(value) -> float | None:
-    """SROIE money: '.' is the decimal point ('436.20' -> 436.20)."""
+    """Tiền SROIE: '.' là dấu thập phân ('436.20' -> 436.20)."""
     if value in (None, ""):
         return None
     text = str(value).replace("$", "").replace("RM", "").replace(",", "").strip()
@@ -277,9 +243,8 @@ def _money(value) -> float | None:
     except ValueError:
         return None
 
-
 def _vn_money(value) -> float | None:
-    """Vietnamese money: '.' is a thousands separator ('34.444.000' -> 34444000)."""
+    """Tiền Việt: '.' là phân cách nghìn ('34.444.000' -> 34444000)."""
     if value in (None, ""):
         return None
     text = str(value).strip().replace("₫", "").replace("đ", "").replace("VND", "").strip()
@@ -294,7 +259,6 @@ def _vn_money(value) -> float | None:
     except ValueError:
         return None
 
-
 _VN_MONTHS = {"tháng": ""}
 
 def _vn_date(text: str | None) -> str | None:
@@ -308,9 +272,8 @@ def _vn_date(text: str | None) -> str | None:
     day, month, year = match.groups()
     return f"{int(year):04d}-{int(month):02d}-{int(day):02d}T00:00:00"
 
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build the P9 held-out dataset.")
+    parser = argparse.ArgumentParser(description="Dựng bộ dữ liệu held-out.")
     parser.add_argument("--out", type=Path, default=PROJECT / "evaluation" / "heldout")
     parser.add_argument("--scratch", type=Path, required=True, help="dir holding the downloaded VN receipts")
     parser.add_argument("--pool-ocr", type=Path, required=True, help="dir of live OCR json per source index")
@@ -321,7 +284,6 @@ def main() -> int:
         q = row["measured_quality"]
         print(f"  {row['id']:22} {row['group']:14} blur={q['blur_score']:>7.1f} contrast={q['contrast_std']:>5.1f} skew={q['deskew_angle']:>6.2f}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

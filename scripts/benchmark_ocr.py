@@ -1,14 +1,6 @@
-"""Benchmark the IDP OCR engine on real invoice images.
+"""Đo thời gian preprocess và OCR PaddleOCR trên ảnh hóa đơn thật.
 
-Usage (from the project root, venv activated):
-
-    python scripts/benchmark_ocr.py data/uploads/*.webp --repeats 5
-    python scripts/benchmark_ocr.py path/to/receipt.jpg --repeats 10 --device cpu
-
-Reports per-image and aggregate wall-clock timings for preprocessing and
-PaddleOCR inference, token counts, confidences, and GPU memory when CUDA is
-active. Results are printed as a table and written to
-evaluation/benchmarks/benchmark_<timestamp>.json for the project report.
+Kết quả in ra console và ghi vào evaluation/benchmarks/benchmark_<timestamp>.json.
 """
 
 from __future__ import annotations
@@ -29,7 +21,6 @@ from backend.app.idp_engine.ocr_detector import OCRDetector  # noqa: E402
 from backend.app.idp_engine.pipeline import HeuristicPipeline  # noqa: E402
 from backend.app.schemas.invoice import PreprocessOptions  # noqa: E402
 
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="Benchmark IDP OCR on invoice images.")
     parser.add_argument("images", nargs="+", type=Path, help="Invoice image paths.")
@@ -41,11 +32,9 @@ def main() -> int:
     settings = get_settings()
     device = args.device or settings.paddle_device
 
-    print(f"PaddleOCR benchmark · device={device} · repeats={args.repeats}")
+    print(f"PaddleOCR benchmark - device={device} - repeats={args.repeats}")
     print("=" * 78)
 
-    # The pipeline warms the model (first call includes kernel compilation and
-    # possible model downloads), so measure it separately from steady state.
     detector = OCRDetector(
         use_paddle=True,
         use_vietocr=settings.use_vietocr,
@@ -60,7 +49,7 @@ def main() -> int:
         model_size=settings.paddle_model_size,
     )
     engine = detector.status()
-    print(f"engine       : {engine.get('backend')} · device={engine.get('device')} · lang={engine.get('lang')}")
+    print(f"engine       : {engine.get('backend')} - device={engine.get('device')} - lang={engine.get('lang')}")
     print(f"models       : v={engine.get('ocr_version')} size={engine.get('model_size')}")
     if detector.backend_warning:
         print(f"warning      : {detector.backend_warning}")
@@ -72,7 +61,6 @@ def main() -> int:
             print(f"SKIP (not found): {image_path}")
             continue
         pipeline = HeuristicPipeline(detector=detector)
-        # Cold pass: includes any one-time model/GPU warm-up.
         cold_start = time.perf_counter()
         response = pipeline.run(image_path, options=PreprocessOptions(), source_name=image_path.name)
         cold_ms = (time.perf_counter() - cold_start) * 1000
@@ -152,7 +140,6 @@ def main() -> int:
         out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"saved: {out}")
     return 0 if results else 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

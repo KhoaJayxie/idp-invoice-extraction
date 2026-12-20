@@ -1,19 +1,7 @@
-"""Out-of-process VLM worker (P4 hybrid).
+"""VLM worker chạy trong process riêng (torch tách khỏi paddle trên Windows).
 
-Runs torch + transformers + Qwen2.5-VL in a SEPARATE python process. Reason:
-on Windows one process can hold only one copy of the CUDA runtime DLLs by
-name (cudnn64_9.dll, cublas64_12.dll) — PaddlePaddle 3.4 (cu129, cuDNN 9.9)
-and torch 2.8 (cu128, cuDNN 9.10) ship incompatible builds, so loading both
-in one process breaks whichever imports second. This worker keeps the API
-process paddle-only and the VLM torch-only.
-
-Protocol: one JSON request per stdin line → one JSON response per stdout line.
-
-    {"id": 1, "op": "extract", "image": "C:/path/aligned.png"}
-    {"id": 1, "ok": true, "data": {...}, "evidence": {...}, "device": "cuda", "ms": 1234}
-
-Ops: "extract" (loads the model on first use and keeps it resident),
-"unload" (frees VRAM), "ping" (reports load state without loading).
+Giao thức: mỗi dòng JSON request trên stdin trả về một dòng JSON response trên
+stdout. Các op: "extract", "unload", "ping".
 """
 
 from __future__ import annotations
@@ -23,7 +11,6 @@ import sys
 import time
 from pathlib import Path
 
-# Make the project package importable regardless of the parent's cwd.
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -33,7 +20,6 @@ from backend.app.idp_engine.local_vlm import (  # noqa: E402
     LocalVLM,
     LocalVLMError,
 )
-
 
 def _build_inputs(processor, image, max_pixels: int):
     messages = [
@@ -51,7 +37,6 @@ def _build_inputs(processor, image, max_pixels: int):
         return processor(images=[image], text=[prompt], return_tensors="pt", max_pixels=max_pixels)
     except TypeError:
         return processor(images=[image], text=[prompt], return_tensors="pt")
-
 
 def main() -> int:
     model_id = sys.argv[1] if len(sys.argv) > 1 else "Qwen/Qwen2.5-VL-3B-Instruct"
@@ -99,8 +84,6 @@ def main() -> int:
                 device = "cpu"
             processor = AutoProcessor.from_pretrained(model_id)
         except Exception:
-            # Partial load must not poison the next attempt: the parent would
-            # otherwise see "model loaded" with a missing processor.
             state.update(model=None, processor=None, torch=None, device="cpu")
             raise
         state["torch"] = torch
@@ -177,10 +160,9 @@ def main() -> int:
                 respond({"id": request_id, "ok": True, **result})
             else:
                 respond({"id": request_id, "ok": False, "error": f"unknown op {op!r}"})
-        except Exception as exc:  # any worker failure must reach the parent
+        except Exception as exc:
             respond({"id": request_id, "ok": False, "error": f"{type(exc).__name__}: {exc}"})
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

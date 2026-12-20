@@ -1,21 +1,8 @@
-"""P9 live benchmark: OCR+Spatial KIE vs VLM-only vs Hybrid, on real receipts.
+"""Benchmark live 3 chiến lược (OCR+KIE, VLM, Hybrid) trên ảnh hóa đơn thật.
 
-Every number this script prints comes from a fresh inference call on the
-images in ``evaluation/heldout`` — real PaddleOCR on GPU for the OCR side and
-a real local Qwen2.5-VL (4-bit, GPU) for the VLM side. There is no replay or
-mock path here; if a strategy cannot run the row is marked ``failed`` with the
-exception, never silently scored.
-
-Per row and strategy we record:
-  * field predictions + per-field correctness
-  * token-level CER/WER (OCR strategies, against the printed-text reference)
-  * exact-match (all scored fields correct)
-  * latency (ms) and, for the VLM, peak VRAM (MB)
-  * for hybrid: whether the VLM was triggered, why, and which fields it fixed
-
-Usage:
-    python scripts/run_live_benchmark.py [--limit N] [--out path.json]
+Mọi số liệu đến từ suy luận thật; chiến lược lỗi được ghi là failed, không chấm điểm.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -26,12 +13,10 @@ import statistics
 import sys
 import time
 
-# Real mode must be set BEFORE backend settings are imported.
+# Đặt chế độ real trước khi import settings của backend.
 os.environ.setdefault("IDP_USE_PADDLE", "true")
 os.environ.setdefault("IDP_OCR_STRICT", "true")
 os.environ.setdefault("IDP_VLM_PROVIDER", "local")
-# The VLM worker must run in the torch venv (paddle and torch cannot share a
-# process on Windows). Default to <repo>/.venv-vlm unless the caller overrides.
 if "IDP_VLM_WORKER_PYTHON" not in os.environ:
     _vlm_python = Path(__file__).resolve().parents[1] / ".venv-vlm" / "Scripts" / "python.exe"
     if _vlm_python.exists():
@@ -50,11 +35,9 @@ from evaluation.evaluate_metrics import cer, wer  # noqa: E402
 NUMERIC = {"subtotal", "tax", "discount", "total_cost"}
 DATE_FIELDS = {"timestamp"}
 
-
 def _norm(value) -> str:
     import unicodedata
     return " ".join(unicodedata.normalize("NFC", str(value or "")).casefold().split())
-
 
 def _field_match(field: str, expected, predicted) -> bool:
     exp_ok, pred_ok = expected not in (None, ""), predicted not in (None, "")
@@ -73,34 +56,21 @@ def _field_match(field: str, expected, predicted) -> bool:
             return left is not None and left == right
         return _norm(expected)[:10] == _norm(predicted)[:10]
     if field in {"seller", "address"}:
-        # Merchant names and addresses print with inconsistent punctuation and
-        # OCR drops a stray character ("BOOK TA .K" vs "BOOK TA K"). Compare
-        # the alphanumeric skeleton; a missing word or digit still fails, but
-        # punctuation noise does not.
         return _alnum(expected) == _alnum(predicted)
     return _norm(expected) == _norm(predicted)
-
 
 def _alnum(value) -> str:
     import re
     return re.sub(r"[^a-z0-9]", "", _norm(value))
 
-
 def _date_key(value) -> str | None:
-    """Reduce a date to YYYY-MM-DD.
-
-    The SROIE ground truth is date-only ("25/12/2018") while a correct
-    extraction adds the printed clock ("2018-12-25T20:13:39"); the day is the
-    graded value, so the time component is intentionally dropped here.
-    """
+    """Rút ngày về dạng YYYY-MM-DD, bỏ phần giờ."""
     import re
     text = _norm(value)
-    # ISO datetime already carries the year first.
     iso = re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})", text)
     if iso:
         year, month, day = iso.groups()
         return f"{int(year):04d}-{int(month):02d}-{int(day):02d}"
-    # English written month: "05 mar 2018 18:24".
     written = re.match(r"(\d{1,2})\s*([a-z]{3,9})\.?\s*(\d{4})", text)
     if written:
         from datetime import datetime
@@ -120,7 +90,6 @@ def _date_key(value) -> str | None:
     except (ValueError, IndexError):
         return None
 
-
 def _scored(gt: dict, prediction: dict, fields: list[str]) -> dict:
     per_field = {field: _field_match(field, gt.get(field), prediction.get(field)) for field in fields}
     item_ok = None
@@ -133,12 +102,10 @@ def _scored(gt: dict, prediction: dict, fields: list[str]) -> dict:
     return {"per_field": per_field, "items_exact": item_ok, "exact_match": exact,
             "correct": sum(per_field.values()), "total": len(fields)}
 
-
 def _invoice_dict(invoice) -> dict:
     payload = invoice.model_dump(mode="json")
     payload["items"] = payload.get("items") or []
     return payload
-
 
 def run_row(row: dict, pipelines: dict) -> dict:
     image = PROJECT / row["image"]
@@ -171,13 +138,10 @@ def run_row(row: dict, pipelines: dict) -> dict:
                 entry["ocr_wer"] = None
             if strategy in {"vlm", "hybrid"}:
                 engine_vlm = (response.engine or {}).get("vlm") or {}
-                # Standalone VLMPipeline does not populate engine["vlm"]; read
-                # the live worker stats straight from the extractor so VRAM and
-                # device are reported for VLM-only too (measurement, not logic).
                 local = getattr(getattr(pipeline, "vlm", None), "_local", None)
                 if strategy == "vlm" and local is not None:
                     engine_vlm = {
-                        "triggered": True,  # VLM-only always runs the model
+                        "triggered": True,
                         "device": local.last_device,
                         "last_ms": local.last_ms,
                         "last_vram_peak_mb": local.last_vram_peak_mb,
@@ -197,22 +161,14 @@ def run_row(row: dict, pipelines: dict) -> dict:
                 entry["fallback_reasons"] = list(response.fallback_reasons or [])
                 entry["sources"] = dict(response.sources or {})
                 entry["conflicts"] = list(response.conflicts or [])
-            if strategy == "hybrid":
-                entry["fallback_reasons"] = list(response.fallback_reasons or [])
-                entry["sources"] = dict(response.sources or {})
-                entry["conflicts"] = list(response.conflicts or [])
-                # "filled" = VLM supplied a value KIE did not have; "agree" =
-                # both produced the same value. Different outcomes, tracked
-                # separately so neither is mistaken for a correction.
                 sources = response.sources or {}
                 entry["vlm_filled_fields"] = [f for f in fields if sources.get(f) == "vlm"]
                 entry["kie_vlm_agree_fields"] = [f for f in fields if sources.get(f) == "kie+vlm"]
-        except Exception as exc:  # a failed strategy must be visible, not scored
+        except Exception as exc:
             entry = {"status": "failed", "error": f"{type(exc).__name__}: {exc}",
                      "latency_ms": round((time.perf_counter() - started) * 1000, 1)}
         record["strategies"][strategy] = entry
     return record
-
 
 def summarise(records: list[dict]) -> dict:
     out = {"rows": len(records), "strategies": {}, "groups": {}}
@@ -261,12 +217,11 @@ def summarise(records: list[dict]) -> dict:
             }
     return out
 
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description="P9 live three-strategy benchmark.")
+    parser = argparse.ArgumentParser(description="Benchmark live 3 chiến lược.")
     parser.add_argument("--manifest", type=Path, default=PROJECT / "evaluation" / "heldout" / "manifest.json")
     parser.add_argument("--limit", type=int, default=0, help="only the first N rows (0 = all)")
-    parser.add_argument("--out", type=Path, default=PROJECT / "evaluation" / "benchmarks" / "benchmark_p9_live.json")
+    parser.add_argument("--out", type=Path, default=PROJECT / "evaluation" / "benchmarks" / "benchmark_live.json")
     parser.add_argument("--only", nargs="+", choices=["ocr_kie", "vlm", "hybrid"], default=None)
     args = parser.parse_args()
 
@@ -306,7 +261,7 @@ def main() -> int:
                 print(f"    {strategy:8} FAILED: {entry['error'][:160]}", flush=True)
 
     result = {
-        "schema_version": "p9-live-benchmark-v1",
+        "schema_version": "live-benchmark-v1",
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "dataset": manifest["dataset"],
         "provenance": "live_gpu_inference (PaddleOCR GPU + local Qwen2.5-VL 4-bit); no replay/mock",
@@ -330,7 +285,6 @@ def main() -> int:
                   f"lat={stats['latency_ms_median']}ms vram={stats['vram_peak_mb_max']} "
                   f"vlm_trigger={stats['vlm_trigger_rate']}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -21,7 +21,6 @@ from .postprocessor import normalize_datetime, normalize_money, normalize_text, 
 from .preprocessor import ImagePreprocessor, PreprocessConfig, PreprocessResult
 from .vlm_extractor import VLMExtractor
 
-
 class IDPPipeline(ABC):
     strategy: str
 
@@ -33,7 +32,6 @@ class IDPPipeline(ABC):
         source_name: str | None = None,
     ) -> ExtractionResponse:
         raise NotImplementedError
-
 
 class HeuristicPipeline(IDPPipeline):
     strategy = "2-stage-paddleocr-vietocr-kie"
@@ -87,9 +85,6 @@ class HeuristicPipeline(IDPPipeline):
         step = time.perf_counter()
         data, raw_boxes, raw_text, field_details = self.kie.extract_with_details(tokens)
         timings["kie_ms"] = round((time.perf_counter() - step) * 1000, 1)
-        # Overall confidence is the mean token confidence: a single degraded
-        # token (one misread character) should not sink an otherwise clean
-        # extraction, while consistently weak recognition still will.
         if tokens:
             confidence = sum(token.confidence for token in tokens) / len(tokens)
         else:
@@ -139,7 +134,6 @@ class HeuristicPipeline(IDPPipeline):
         if not cv2.imwrite(str(self.artifact_dir / aligned_name), processed.original_bgr):
             raise RuntimeError("Không thể lưu ảnh căn chỉnh cho review.")
         return {"enhanced": enhanced_name, "binary": binary_name, "aligned": aligned_name}
-
 
 class VLMPipeline(IDPPipeline):
     strategy = "vlm-structured-json"
@@ -206,7 +200,6 @@ class VLMPipeline(IDPPipeline):
         cv2.imwrite(str(self.artifact_dir / binary_name), processed.binary)
         cv2.imwrite(str(self.artifact_dir / aligned_name), processed.original_bgr)
         return {"enhanced": enhanced_name, "binary": binary_name, "aligned": aligned_name}
-
 
 def _normalize_invoice(data: InvoiceData) -> InvoiceData:
     payload = data.model_dump()

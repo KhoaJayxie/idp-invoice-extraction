@@ -1,9 +1,4 @@
-"""Evaluate OCR/KIE predictions from JSONL files.
-
-Each JSONL row may contain:
-{"reference": {"text": "...", "entities": {...}},
- "prediction": {"text": "...", "entities": {...}}}
-"""
+"""Tính CER, WER và entity P/R/F1 từ file JSONL."""
 from __future__ import annotations
 
 import argparse
@@ -18,15 +13,12 @@ try:
 except ImportError:  # deterministic pure-Python fallback
     _levenshtein_distance = None
 
-
 def normalize_text(value: Any) -> str:
     value = unicodedata.normalize("NFC", str(value or "")).casefold()
     return re.sub(r"\s+", " ", value).strip()
 
-
 def tokens(value: Any) -> list[str]:
     return re.findall(r"\w+", normalize_text(value), flags=re.UNICODE)
-
 
 def edit_distance(left: list[Any], right: list[Any]) -> int:
     if _levenshtein_distance is not None and all(isinstance(value, str) for value in (*left, *right)):
@@ -39,16 +31,13 @@ def edit_distance(left: list[Any], right: list[Any]) -> int:
         previous = current
     return previous[-1]
 
-
 def cer(reference: str, prediction: str) -> float:
     reference_text, prediction_text = normalize_text(reference), normalize_text(prediction)
     return edit_distance(list(reference_text), list(prediction_text)) / max(1, len(reference_text))
 
-
 def wer(reference: str, prediction: str) -> float:
     reference_tokens, prediction_tokens = tokens(reference), tokens(prediction)
     return edit_distance(reference_tokens, prediction_tokens) / max(1, len(reference_tokens))
-
 
 def canonical_entity(value: Any) -> str:
     if value is None:
@@ -56,18 +45,15 @@ def canonical_entity(value: Any) -> str:
     if isinstance(value, (int, float)):
         return f"{float(value):.6f}".rstrip("0").rstrip(".")
     text = normalize_text(value)
-    # Keep entity comparison tolerant to common money punctuation and spaces.
     if re.fullmatch(r"[-+()\d\s.,₫đvnd]+", text, flags=re.IGNORECASE):
         digits = re.sub(r"[^0-9-]", "", text)
         return digits or text
     return text
 
-
 def _prf(tp: int, fp: int, fn: int) -> dict[str, float]:
     precision = tp / max(1, tp + fp)
     recall = tp / max(1, tp + fn)
     return {"precision": precision, "recall": recall, "f1": 2 * precision * recall / max(1e-12, precision + recall)}
-
 
 def entity_scores(reference: dict[str, Any], prediction: dict[str, Any]) -> dict[str, Any]:
     ref = {str(key): canonical_entity(value) for key, value in (reference or {}).items() if value not in (None, "")}
@@ -93,7 +79,6 @@ def entity_scores(reference: dict[str, Any], prediction: dict[str, Any]) -> dict
         "fn": false_negative,
         "per_entity": per_entity,
     }
-
 
 def evaluate(path: str | Path) -> dict[str, Any]:
     rows = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -130,14 +115,12 @@ def evaluate(path: str | Path) -> dict[str, Any]:
         "entity": {**_prf(total_tp, total_fp, total_fn), "macro_f1": macro_f1, "per_entity": per_entity},
     }
 
-
 def main() -> None:
     parser = argparse.ArgumentParser(description="Tính CER, WER và Entity Precision/Recall/F1 từ JSONL.")
     parser.add_argument("jsonl", type=Path)
     parser.add_argument("--indent", type=int, default=2)
     args = parser.parse_args()
     print(json.dumps(evaluate(args.jsonl), ensure_ascii=False, indent=args.indent))
-
 
 if __name__ == "__main__":
     main()

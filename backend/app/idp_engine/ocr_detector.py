@@ -10,14 +10,8 @@ from typing import Any
 
 from .preprocessor import PreprocessResult
 
-
 class OCRUnavailableError(RuntimeError):
-    """Raised in strict real mode when the configured OCR engine cannot run.
-
-    Routes translate this into HTTP 503 so the API never fabricates results
-    with sidecar/demo text while a real model was requested.
-    """
-
+    """Báo lỗi khi real mode không chạy được OCR."""
 
 @dataclass(slots=True)
 class OCRToken:
@@ -26,19 +20,8 @@ class OCRToken:
     confidence: float
     source: str = "paddleocr"
 
-
 class OCRDetector:
-    """PaddleOCR/VietOCR adapter with a deterministic sidecar fallback.
-
-    PaddleOCR and VietOCR are intentionally imported lazily. A base installation
-    can therefore demonstrate preprocessing, KIE and validation without model
-    downloads, while production can opt in to the real recognizers.
-
-    Real mode (`use_paddle=True`) never reads the sidecar `.txt` fallback:
-    when `strict=True` (the default) a missing/unloading engine raises
-    OCRUnavailableError instead of pretending to extract. Set `strict=False`
-    only for the offline demo flow.
-    """
+    """Bộ nhận diện PaddleOCR/VietOCR, có chế độ sidecar demo khi chưa cài model."""
 
     def __init__(
         self,
@@ -83,12 +66,10 @@ class OCRDetector:
         if use_vietocr:
             self._load_vietocr()
 
-    # ------------------------------------------------------------------ load
-
     def _load_paddle(self) -> None:
         try:
             import paddle
-        except Exception as exc:  # pragma: no cover - exercised only without paddle
+        except Exception as exc:  # pragma: no cover
             self.backend_warning = f"PaddlePaddle chưa được cài trong môi trường này: {exc}"
             if self.strict:
                 raise OCRUnavailableError(self.backend_warning) from exc
@@ -117,14 +98,13 @@ class OCRDetector:
                 _ = probe @ probe
                 paddle.device.synchronize()
                 device = "gpu"
-            except Exception as exc:  # GPU present but unusable (driver/runtime mismatch)
+            except Exception as exc:
                 gpu_error = str(exc)
                 try:
                     paddle.set_device("cpu")
                 except Exception:
                     pass
         if device is None and self.device_preference == "gpu":
-            # Forced GPU but unusable — fail fast in real mode.
             self.backend_warning = (
                 f"Yêu cầu GPU nhưng không khởi tạo được: {gpu_error}"
             )
@@ -161,13 +141,11 @@ class OCRDetector:
                 raise OCRUnavailableError(self.backend_warning) from exc
             self.ocr = None
 
-    # PaddleOCR 3.x forwards these through **kwargs into the PaddleX
-    # predictor (they are not named constructor parameters), so they must
-    # survive signature filtering.
+    # PaddleOCR 3.x truyền các khóa này qua **kwargs vào PaddleX predictor,
+    # nên chúng phải sống sót qua bộ lọc chữ ký.
     _PASSTHROUGH_KWARGS = frozenset({"device", "precision", "enable_mkldnn", "cpu_threads", "use_hpip", "use_tensorrt"})
 
     def _build_paddle_ocr(self, PaddleOCR: Any, device: str) -> Any:
-        """Instantiate PaddleOCR 3.x while staying compatible with 2.x."""
         wants: dict[str, Any] = {
             "lang": self.lang,
             "ocr_version": self.ocr_version,
@@ -178,9 +156,6 @@ class OCRDetector:
             "text_det_limit_type": "max",
             "text_recognition_batch_size": self.rec_batch_size,
         }
-        # Pin the model size within the family so demo runs are reproducible;
-        # None lets PaddleOCR pick its default. Size vocabularies differ per
-        # version: PP-OCRv5 uses mobile|server, PP-OCRv6 uses tiny|small|medium.
         size_vocab = {
             "PP-OCRv5": ("mobile", "server"),
             "PP-OCRv6": ("tiny", "small", "medium"),
@@ -193,9 +168,7 @@ class OCRDetector:
         else:
             wants["device"] = "cpu"
             wants["cpu_threads"] = max(1, os.cpu_count() or 4)
-            # Paddle 3.4 OneDNN execution crashes on PP-OCR PIR models
-            # (ConvertPirAttribute2RuntimeError), so plain CPU kernels are
-            # used for the fallback path.
+            # Paddle 3.4 OneDNN bị lỗi khi chạy model PP-OCR PIR, nên tắt trên CPU.
             wants["enable_mkldnn"] = False
         try:
             params = inspect.signature(PaddleOCR.__init__).parameters
@@ -209,7 +182,6 @@ class OCRDetector:
         try:
             return PaddleOCR(**kwargs)
         except TypeError:
-            # PaddleOCR 2.x constructor shape.
             legacy = {
                 "use_angle_cls": True,
                 "lang": self.lang,
@@ -227,8 +199,6 @@ class OCRDetector:
 
             config = Cfg.load_config_from_name("vgg_transformer")
             if self.model_dir:
-                # VietOCR accepts local weights paths through this config key;
-                # leave the default when a project model is not present.
                 candidate = self.model_dir / "vietocr.pth"
                 if candidate.exists():
                     config["weights"] = str(candidate)
@@ -239,10 +209,7 @@ class OCRDetector:
             self.vietocr_predictor = None
 
     def status(self) -> dict[str, Any]:
-        """Serializable engine state for /api/ocr/status and Extract responses."""
         return dict(self.engine_info)
-
-    # --------------------------------------------------------------- detect
 
     def detect(
         self,
@@ -256,12 +223,9 @@ class OCRDetector:
                 if self.vietocr_predictor is not None and isinstance(image, PreprocessResult):
                     tokens = self._replace_text_with_vietocr(tokens, image.ocr_image)
                 return tokens
-            # Paddle ran and found nothing — that is a real (empty) result.
-            # Only the non-strict demo flow may fall back to sidecar text.
             if self.strict or source_path is None:
                 return []
         elif self.use_paddle and self.strict:
-            # Real mode was requested but the engine never came up.
             raise OCRUnavailableError(
                 self.backend_warning or "PaddleOCR chưa sẵn sàng."
             )
@@ -287,9 +251,6 @@ class OCRDetector:
             try:
                 result = self.ocr.predict(engine_image)
             except Exception as exc:
-                # Never swallow inference failures silently: record them so
-                # the API can explain a degraded result, and fail loudly in
-                # strict real mode instead of returning an empty invoice.
                 self.backend_warning = f"Lỗi suy luận PaddleOCR: {exc}"
                 if self.strict:
                     raise OCRUnavailableError(self.backend_warning) from exc
@@ -300,7 +261,6 @@ class OCRDetector:
         return self._parse_paddle_result(result, source_shape=getattr(engine_image, "shape", None))
 
     def _parse_paddle_result(self, result: Any, source_shape: tuple[int, ...] | None = None) -> list[OCRToken]:
-        """Normalize PaddleOCR 2.x lists and 3.x result objects."""
         if result is None:
             return []
         if hasattr(result, "json"):
@@ -323,9 +283,6 @@ class OCRDetector:
             except Exception:
                 pass
         if isinstance(result, (list, tuple)):
-            # PaddleOCR 2.x uses either one line or a list of lines wrapped in
-            # one list per image. Detect the line shape before unwrapping so a
-            # single-line receipt does not get mistaken for a point list.
             if self._is_legacy_line(result):
                 return self._parse_legacy_lines([result])
             if len(result) == 1 and isinstance(result[0], (list, tuple)):
@@ -363,7 +320,6 @@ class OCRDetector:
         )
 
     def _parse_paddle_dict(self, payload: dict[str, Any], source_shape: tuple[int, ...] | None = None) -> list[OCRToken]:
-        # Paddle 3.x JSON commonly stores rec_texts/rec_scores/dt_polys arrays.
         texts = self._first_value(payload, "rec_texts", "texts", "text")
         scores = self._first_value(payload, "rec_scores", "scores")
         boxes = self._first_value(payload, "dt_polys", "rec_polys", "polys", "boxes")
@@ -377,8 +333,6 @@ class OCRDetector:
             return []
         score_values = self._as_sequence(scores) or []
         box_values = self._as_sequence(boxes) or []
-        # Placeholder boxes must live in the real coordinate space of the
-        # image sent to the engine, not a hardcoded 800px canvas.
         placeholder_width = float(source_shape[1]) if source_shape and len(source_shape) >= 2 else 800.0
         placeholder_height = float(source_shape[0]) if source_shape and len(source_shape) >= 1 else 2000.0
         row_pitch = max(12.0, placeholder_height / max(1, len(text_values)))
@@ -467,9 +421,6 @@ class OCRDetector:
             lines = [line.strip() for line in sidecar.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
         except (OSError, UnicodeError):
             return []
-        # Demo-only synthetic boxes: distribute them across the full image
-        # height so each box lands in the vertical band of its line, instead
-        # of stacking in the top ~28px of the receipt.
         row_height = height / max(1, len(lines))
         return [
             OCRToken(

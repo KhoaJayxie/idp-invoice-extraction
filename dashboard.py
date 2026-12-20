@@ -1,4 +1,4 @@
-"""Streamlit dashboard for the reproducible P7 benchmark."""
+"""Bảng kết quả benchmark cho pipeline rút trích hóa đơn."""
 from __future__ import annotations
 
 import json
@@ -10,39 +10,32 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(
-    page_title="P7 benchmark dashboard",
+    page_title="Benchmark rút trích hóa đơn",
     page_icon=":material/analytics:",
     layout="wide",
     initial_sidebar_state="expanded",
 )
-
 
 @st.cache_data(show_spinner=False)
 def load_json(path_string: str) -> dict[str, Any]:
     """Load one benchmark result, keeping file IO out of widget reruns."""
     return json.loads(Path(path_string).read_text(encoding="utf-8"))
 
-
 def discover_results() -> list[Path]:
     benchmark_dir = ROOT / "evaluation" / "benchmarks"
     return sorted(benchmark_dir.glob("benchmark_*.json")) if benchmark_dir.exists() else []
 
-
 def ratio(value: Any, digits: int = 1) -> str:
-    return "—" if value is None else f"{float(value) * 100:.{digits}f}%"
-
+    return "-" if value is None else f"{float(value) * 100:.{digits}f}%"
 
 def number(value: Any, digits: int = 1) -> str:
-    return "—" if value is None else f"{float(value):,.{digits}f}"
-
+    return "-" if value is None else f"{float(value):,.{digits}f}"
 
 def available_strategies(result: dict[str, Any]) -> list[str]:
     return [name for name, data in result.get("strategies", {}).items() if data.get("status") == "completed"]
 
-
 def strategy_label(name: str) -> str:
     return {"ocr_kie": "OCR + KIE", "vlm": "VLM", "hybrid": "Hybrid"}.get(name, name)
-
 
 def values_match(expected: Any, predicted: Any) -> bool:
     if expected in (None, "") or predicted in (None, ""):
@@ -50,7 +43,6 @@ def values_match(expected: Any, predicted: Any) -> bool:
     if isinstance(expected, (int, float)) and isinstance(predicted, (int, float)):
         return abs(float(expected) - float(predicted)) <= max(0.011, abs(float(expected)) * 0.001)
     return " ".join(str(expected).casefold().split()) == " ".join(str(predicted).casefold().split())
-
 
 def metric_frame(result: dict[str, Any], selected: list[str]) -> pd.DataFrame:
     rows = []
@@ -70,7 +62,6 @@ def metric_frame(result: dict[str, Any], selected: list[str]) -> pd.DataFrame:
         )
     return pd.DataFrame(rows)
 
-
 def category_frame(result: dict[str, Any], selected: list[str]) -> pd.DataFrame:
     rows = []
     for name in selected:
@@ -85,7 +76,6 @@ def category_frame(result: dict[str, Any], selected: list[str]) -> pd.DataFrame:
                 }
             )
     return pd.DataFrame(rows)
-
 
 def field_frame(result: dict[str, Any], strategy: str) -> pd.DataFrame:
     metrics = result["strategies"][strategy].get("metrics", {})
@@ -103,7 +93,6 @@ def field_frame(result: dict[str, Any], strategy: str) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(rows)
-
 
 def record_frame(result: dict[str, Any], strategy: str, category: str) -> pd.DataFrame:
     records = result["strategies"][strategy].get("records", [])
@@ -128,7 +117,6 @@ def record_frame(result: dict[str, Any], strategy: str, category: str) -> pd.Dat
         )
     return pd.DataFrame(rows)
 
-
 results = discover_results()
 with st.sidebar:
     st.header("Bộ lọc benchmark")
@@ -152,11 +140,11 @@ with st.sidebar:
         key="selected_strategies",
     )
     st.divider()
-    st.caption(f"Dataset: {result.get('dataset', '—')}")
-    st.caption(f"Split: {result.get('split', '—')}")
+    st.caption(f"Dataset: {result.get('dataset', '-')}")
+    st.caption(f"Split: {result.get('split', '-')}")
     st.caption("Số liệu VLM/Hybrid chỉ hiển thị khi benchmark live có ảnh gốc.")
 
-st.title("P7 · Benchmark dashboard")
+st.title("Bảng kết quả benchmark")
 st.caption("So sánh OCR + KIE, VLM và Hybrid với provenance rõ ràng; không trình bày replay token như một lần OCR mới.")
 
 if not selected:
@@ -227,7 +215,7 @@ with timing_col:
             {
                 "Cold median": f"{number(latency.get('cold_median_ms'))} ms",
                 "Warm median": f"{number(latency.get('warm_median_ms'))} ms",
-                "Resource": latency.get("resource_status", "—"),
+                "Resource": latency.get("resource_status", "-"),
             },
             alt="Độ trễ và trạng thái tài nguyên của strategy",
         )
@@ -256,11 +244,11 @@ else:
     )
 
 with st.expander("Provenance và giới hạn benchmark", expanded=False):
-    st.markdown(f"**Leakage policy:** {result.get('leakage_policy', '—')}")
+    st.markdown(f"**Leakage policy:** {result.get('leakage_policy', '-')}")
     baseline = result.get("historical_baseline", {})
     st.markdown(
-        f"**Historical baseline:** {baseline.get('name', '—')} · "
-        f"{baseline.get('correct', '—')}/{baseline.get('total', '—')} "
+        f"**Historical baseline:** {baseline.get('name', '-')} - "
+        f"{baseline.get('correct', '-')}/{baseline.get('total', '-')} "
         f"({ratio(baseline.get('accuracy'))})"
     )
     for name, data in result.get("strategies", {}).items():

@@ -1,23 +1,4 @@
-"""Local VLM adapter: Qwen2.5-VL via transformers + bitsandbytes 4-bit.
-
-Runs entirely on this machine (Windows 11, Python 3.12, RTX 5060 Laptop 8 GB)
-so the Hybrid pipeline can fall back to a vision-language model without any
-API key. Design guards:
-
-- **Out-of-process**: torch/transformers run inside `vlm_worker.py` in a
-  separate python process. On Windows, PaddlePaddle (cuDNN 9.9) and torch
-  (cuDNN 9.10) cannot share one process — the CUDA runtime DLL names collide
-  and whichever imports second fails. The worker keeps the API process
-  paddle-only; the model stays resident in the child between extractions.
-- **No surprise downloads**: the HF snapshot must already be cached
-  (`huggingface-cli download Qwen/Qwen2.5-VL-3B-Instruct`); the adapter
-  raises instead of pulling gigabytes mid-request.
-- **VRAM-bounded**: 4-bit NF4 weights (~2.5 GB) + `max_pixels` cap on visual
-  tokens; `keep_loaded=false` unloads (terminates) the worker after a call.
-- **Honest output**: the model returns `null` for anything it cannot read;
-  parsing validates against the project's `InvoiceData` schema and anything
-  unparsable raises instead of guessing.
-"""
+"""VLM cục bộ Qwen2.5-VL, chạy trong worker process riêng để torch tách khỏi paddle."""
 
 from __future__ import annotations
 
@@ -34,7 +15,6 @@ from ..schemas.invoice import InvoiceData
 
 DEFAULT_MODEL_ID = "Qwen/Qwen2.5-VL-3B-Instruct"
 
-# Fields the hybrid pipeline may accept from the VLM (mirrors InvoiceData).
 _PROMPT_FIELDS = (
     "invoice_id", "invoice_series", "invoice_form", "seller", "buyer",
     "address", "buyer_address", "tax_id", "buyer_tax_id", "currency",
@@ -57,8 +37,6 @@ _SYSTEM_PROMPT = (
     "ngắn (tối đa 12 từ) đọc trực tiếp từ ảnh làm bằng chứng."
 )
 
-# Pure-stdlib import check that runs in a THROWAWAY process: importing torch
-# inside the API process would poison paddle's CUDA DLLs (see module docstring).
 _DEPS_PROBE = (
     "import json,sys\n"
     "info={'ok': True, 'cuda': False, 'error': None}\n"
@@ -75,14 +53,11 @@ _DEPS_PROBE = (
     "print(json.dumps(info))\n"
 )
 
-
 class LocalVLMError(RuntimeError):
-    """Raised when the local VLM cannot load or generate a valid result."""
-
+    pass
 
 @lru_cache(maxsize=4)
 def _probe_deps_cached(python_exe: str) -> tuple[bool, str]:
-    """Run the torch/transformers probe in a subprocess and cache the answer."""
     try:
         completed = subprocess.run(
             [python_exe, "-c", _DEPS_PROBE],
@@ -98,14 +73,11 @@ def _probe_deps_cached(python_exe: str) -> tuple[bool, str]:
         return False, (completed.stderr or "probe không trả về kết quả")[-300:]
     if info.get("ok"):
         if not info.get("cuda"):
-            return True, "torch có CUDA=false — VLM sẽ chạy CPU (rất chậm)"
+            return True, "torch có CUDA=false, VLM sẽ chạy CPU (rất chậm)"
         return True, ""
     return False, str(info.get("error") or "dependency probe failed")
 
-
 class LocalVLM:
-    """Parent-side handle for the out-of-process Qwen2.5-VL worker."""
-
     def __init__(
         self,
         model_id: str = DEFAULT_MODEL_ID,
@@ -115,7 +87,7 @@ class LocalVLM:
         python_exe: str | None = None,
     ):
         self.model_id = model_id or DEFAULT_MODEL_ID
-        self.max_pixels = max(196_608, int(max_pixels or 1_003_520))  # floor 250*28*28
+        self.max_pixels = max(196_608, int(max_pixels or 1_003_520))  # 250*28*28
         self.max_new_tokens = max(128, int(max_new_tokens or 768))
         self.keep_loaded = bool(keep_loaded)
         self._python = python_exe or sys.executable
@@ -129,14 +101,10 @@ class LocalVLM:
         self.last_visual_tokens: int | None = None
         self.last_vram_peak_mb: float | None = None
 
-    # ------------------------------------------------------------ availability
-
     def deps_available(self) -> tuple[bool, str]:
-        """Cheap check (cached per worker python): torch+transformers usable?"""
         return _probe_deps_cached(self._python)
 
     def model_cached(self) -> bool:
-        """True when the HF snapshot is already on disk (no network needed)."""
         try:
             from huggingface_hub import snapshot_download  # noqa: PLC0415
             snapshot_download(repo_id=self.model_id, local_files_only=True)
@@ -159,8 +127,6 @@ class LocalVLM:
             "last_visual_tokens": self.last_visual_tokens,
             "last_vram_peak_mb": self.last_vram_peak_mb,
         }
-
-    # ------------------------------------------------------------------ worker
 
     def _ensure_worker(self) -> subprocess.Popen:
         if self._proc is not None and self._proc.poll() is None:
@@ -203,9 +169,9 @@ class LocalVLM:
             try:
                 response = json.loads(line)
             except json.JSONDecodeError:
-                continue  # stray non-JSON line from a chatty library
+                continue
             if response.get("id") != payload["id"]:
-                continue  # stale reply from a previous request
+                continue
             if not response.get("ok"):
                 raise LocalVLMError(str(response.get("error") or "VLM worker trả lỗi không rõ."))
             return response
@@ -234,10 +200,7 @@ class LocalVLM:
                 pass
             self._stderr_handle = None
 
-    # ---------------------------------------------------------------- extract
-
     def extract(self, image_path: str | Path) -> tuple[InvoiceData, list[dict[str, Any]], str]:
-        """Return (InvoiceData, boxes=[], raw_text=raw JSON) — VLMExtractor shape."""
         path = Path(image_path)
         if not path.exists() or not path.is_file():
             raise LocalVLMError(f"Không tìm thấy ảnh cho VLM: {path}")
@@ -259,7 +222,6 @@ class LocalVLM:
         return data, [], json.dumps(payload, ensure_ascii=False)
 
     def unload(self) -> None:
-        """Free the child's VRAM (worker stays alive unless unresponsive)."""
         with self._lock:
             if self._proc is None or self._proc.poll() is not None:
                 return
@@ -272,8 +234,6 @@ class LocalVLM:
         with self._lock:
             self._kill_worker()
 
-    # ------------------------------------------------------------------ parse
-
     _MONEY_KEYS = frozenset({"subtotal", "tax", "discount", "total_cost", "quantity", "unit_price", "amount"})
     _STRING_FIELDS = frozenset({
         "invoice_id", "invoice_series", "invoice_form", "seller", "buyer",
@@ -282,15 +242,7 @@ class LocalVLM:
 
     @classmethod
     def _coerce_value(cls, key: str, value: Any) -> Any:
-        """Tolerate realistic VLM output shapes without fabricating data.
-
-        Models love '12.000.000đ' strings, nulls for money fields and the
-        occasional {'name': ..., 'address': ...} object where a plain string
-        belongs. Money strings go through the project's normalize_money
-        (dot-thousands vs dot-decimal aware); null money becomes 0 (schema
-        default, semantically 'not extracted'); dict/list values for string
-        fields collapse to their text content.
-        """
+        """Chuẩn hóa nhiều dạng output của VLM mà không bịa dữ liệu."""
         from .postprocessor import normalize_money
 
         if key in cls._MONEY_KEYS:
@@ -313,10 +265,6 @@ class LocalVLM:
                 joined = ", ".join(str(item) for item in value if item)
                 return joined or None
         if key == "timestamp" and isinstance(value, str):
-            # The prompt asks for ISO 8601, but models also echo the printed
-            # form ("12-01-19", "05 MAR 2018 18:24"). Run it through the same
-            # normalizer the OCR/KIE path uses so a readable date is not lost
-            # to a schema rejection; unparseable text stays null, never faked.
             from .postprocessor import normalize_datetime
 
             normalized = normalize_datetime(value)
@@ -341,7 +289,6 @@ class LocalVLM:
 
     @staticmethod
     def parse_output(raw: str) -> tuple[InvoiceData, dict[str, str]]:
-        """Parse the model's JSON; raises on garbage instead of fabricating."""
         cleaned = (raw or "").strip()
         fence = re.match(r"^```(?:json)?\s*(.*?)\s*```$", cleaned, flags=re.DOTALL)
         if fence:

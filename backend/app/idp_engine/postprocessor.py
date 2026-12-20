@@ -8,19 +8,11 @@ from typing import Any
 
 from ..schemas.invoice import InvoiceData, MathCheck, ValidationIssue
 
-
-# Currency markers by script family. Dot-decimal currencies ("RM", "$", "USD")
-# read "9.000" as nine units; Vietnamese dong reads "9.000" as nine thousand.
 DOT_DECIMAL_CURRENCIES = ("rm", "usd", "sgd", "us$", "$", "€", "£")
 DOT_THOUSAND_CURRENCIES = ("vnd", "vnđ", "₫", "đ")
 
-
 def currency_hint(text: str) -> str | None:
-    """Return a currency code detected in `text` ('VND', 'MYR', 'USD', ...).
-
-    Only markers adjacent to digits/word boundaries count: 'đ' inside a
-    Vietnamese word ('Đường') is a letter, not a dong symbol.
-    """
+    """Trả về mã tiền tệ phát hiện được trong text ('VND', 'MYR', ...)."""
     folded = unicodedata.normalize("NFKC", str(text or "")).casefold()
     if "₫" in folded or re.search(r"\d\s*đ(?![a-zà-ỹ])", folded) or re.search(r"(?<![a-zà-ỹ])đ\s*\d", folded) or re.search(r"(?<![a-z0-9])vnd(?![a-z0-9])", folded):
         return "VND"
@@ -36,9 +28,7 @@ def currency_hint(text: str) -> str | None:
         return "SGD"
     return None
 
-
 CURRENCY_CODES = {"rm": "MYR", "$": "USD", "usd": "USD", "€": "EUR", "£": "GBP", "sgd": "SGD", "us$": "USD"}
-
 
 @dataclass(slots=True)
 class ValidationResult:
@@ -56,22 +46,12 @@ class ValidationResult:
     def errors(self) -> list[ValidationIssue]:
         return [issue for issue in self.issues if issue.severity in {"error", "critical"}]
 
-
 def normalize_text(value: str) -> str:
-    """Normalize Unicode and whitespace while retaining Vietnamese accents."""
     value = unicodedata.normalize("NFC", value or "")
     return re.sub(r"\s+", " ", value).strip()
 
-
 def normalize_money(value: Any, decimal_dot: bool | None = None) -> float:
-    """Parse Vietnamese/international money strings into a numeric amount.
-
-    Vietnamese receipts commonly use dot as a thousands separator (93.500),
-    while dot-decimal currencies (RM, USD) use dot as the decimal mark
-    ("9.000" = nine). OCR O/o mistakes in numeric-looking values are
-    corrected. `decimal_dot` forces one reading when the caller knows the
-    currency context; None applies mixed heuristics.
-    """
+    """Đọc chuỗi tiền tệ Việt/quốc tế thành số (dấu chấm nghìn hay thập phân)."""
     if value is None or isinstance(value, bool):
         return 0.0
     if isinstance(value, (int, float)):
@@ -85,16 +65,12 @@ def normalize_money(value: Any, decimal_dot: bool | None = None) -> float:
     if not raw:
         return 0.0
     if "," in raw and "." in raw:
-        # Rightmost punctuation is interpreted as decimal; preceding grouping
-        # punctuation is removed. Vietnamese and English forms both work.
         decimal_mark = "," if raw.rfind(",") > raw.rfind(".") else "."
         grouping_mark = "." if decimal_mark == "," else ","
         raw = raw.replace(grouping_mark, "").replace(decimal_mark, ".")
     elif "," in raw:
         parts = raw.split(",")
         if len(parts) > 2:
-            # Repeated punctuation followed by exactly 1-2 digits is decimal;
-            # otherwise all punctuation is a grouping separator.
             raw = "".join(parts[:-1]) + ("." + parts[-1] if len(parts[-1]) in (1, 2) else parts[-1])
         elif len(parts[-1]) == 3:
             raw = "".join(parts)
@@ -105,16 +81,14 @@ def normalize_money(value: Any, decimal_dot: bool | None = None) -> float:
         if len(parts) > 2:
             raw = "".join(parts[:-1]) + ("." + parts[-1] if len(parts[-1]) in (1, 2) else parts[-1])
         elif decimal_dot is True:
-            pass  # dot-decimal currency: "9.000" RM stays nine
+            pass
         elif decimal_dot is False or len(parts[-1]) == 3:
-            # Vietnamese thousands reading wins when forced or ambiguous.
             raw = "".join(parts)
     try:
         amount = float(raw)
     except ValueError:
         return 0.0
     return -amount if negative else amount
-
 
 def normalize_datetime(value: str | datetime | None) -> datetime | None:
     if value is None or isinstance(value, datetime):
@@ -123,16 +97,12 @@ def normalize_datetime(value: str | datetime | None) -> datetime | None:
     if not text:
         return None
     text = text.replace("T", " ").replace("年", "-").replace("月", "-").replace("日", " ")
-    # 12-hour clocks: "8:13:39 PM", "08:32 AM" — fold into 24-hour first so
-    # every downstream pattern stays uniform.
     meridiem = re.search(r"\b(\d{1,2})[:h](\d{2})(?::(\d{2}))?\s*([AP])\.?\s*M?\b", text, flags=re.IGNORECASE)
     if meridiem:
         hour, minute, second, ampm = meridiem.groups()
         hour = int(hour) % 12 + (12 if ampm.upper() == "P" else 0)
         replacement = f"{hour:02d}:{minute}" + (f":{second}" if second else "")
         text = text[: meridiem.start()] + replacement + text[meridiem.end() :]
-    # "17/01/2023 - 17:36": a dash between date and clock breaks the optional
-    # time group of every numeric pattern — fold it into a plain space.
     text = re.sub(r"(\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4})\s*[-–]\s*(\d{1,2}:\d{2})", r"\1 \2", text)
     candidates = (
         "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d %H%M",
@@ -156,10 +126,7 @@ def normalize_datetime(value: str | datetime | None) -> datetime | None:
             return datetime(int(year), int(month), int(day), int(hour or 0), int(minute or 0), int(second or 0))
         except ValueError:
             return None
-    # Vietnamese long form: "Ngày 16 tháng 6 năm 2025" (optionally with time).
-    # OCR may drop the diacritics ("ngay 16 thang 6 nam 2025") and VAT
-    # invoices interleave English labels in parentheses ("Ngày (date) 26
-    # tháng (month) 06 năm (year) 2023").
+    # Dạng dài tiếng Việt: "Ngày 16 tháng 6 năm 2025".
     match = re.search(
         r"ng[àa]y\s*(?:\([^)]*\))?\s*(\d{1,2})\s*th[áàa]ng\s*(?:\([^)]*\))?\s*(\d{1,2})\s*n[ăaà]m\s*(?:\([^)]*\))?\s*(20\d{2})(?:\s+(?:[-–]\s+)?(\d{1,2})[:h](\d{2}))?",
         text,
@@ -171,7 +138,7 @@ def normalize_datetime(value: str | datetime | None) -> datetime | None:
             return datetime(int(year), int(month), int(day), int(hour or 0), int(minute or 0))
         except ValueError:
             return None
-    # Short Vietnamese month form: "07 thg 5, 2023" / "7 thg 10 2017".
+    # Dạng tháng ngắn: "07 thg 5, 2023".
     match = re.search(
         r"(?<!\d)(\d{1,2})\s*thg\s*(\d{1,2})\s*,?\s*(20\d{2})(?:\s+(\d{1,2})[:h](\d{2}))?",
         text,
@@ -194,9 +161,7 @@ def normalize_datetime(value: str | datetime | None) -> datetime | None:
             return datetime(int(year), int(month), int(day), int(hour or 0), int(minute or 0))
         except ValueError:
             return None
-    # English day-month-year with a written month: "05 MAR 2018 18:24",
-    # "12 Jan 2019". SROIE receipts print dates this way and the month name
-    # carries no numeric ambiguity, so this must not be guessed from position.
+    # Ngày-tháng-năm kiểu Anh: "05 MAR 2018 18:24", "12 Jan 2019".
     match = re.search(
         r"(?<!\d)(\d{1,2})\s*([A-Za-z]{3,9})\.?\s*(\d{4})(?:\s+(\d{1,2})[:h](\d{2})(?::(\d{2}))?)?",
         text,
@@ -209,10 +174,7 @@ def normalize_datetime(value: str | datetime | None) -> datetime | None:
             return datetime(int(year), month, int(day), int(hour or 0), int(minute or 0), int(second or 0))
         except ValueError:
             pass
-    # Two-digit-year numeric date as printed on older receipts ("12-01-19",
-    # "17/01/18"). Only reached after the 4-digit and written-month patterns,
-    # so a full year always wins; day-first matches the Vietnamese/Malaysian
-    # receipts this project targets.
+    # Năm hai chữ số in trên hóa đơn cũ ("12-01-19"); ưu tiên năm 4 chữ số.
     match = re.search(
         r"(?<!\d)(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2})(?!\d)(?:\s+(\d{1,2})[:h](\d{2})(?::(\d{2}))?)?",
         text,
@@ -226,20 +188,13 @@ def normalize_datetime(value: str | datetime | None) -> datetime | None:
             return None
     return None
 
-
 def validate_invoice(
     data: InvoiceData,
     confidence: float,
     threshold: float = 0.85,
     tolerance_ratio: float = 0.01,
 ) -> ValidationResult:
-    """Validate invoice arithmetic and identity fields without treating zero as missing.
-
-    Presence is taken from ``field_presence`` when extraction supplied it; for
-    legacy callers, non-zero values and non-empty strings retain the previous
-    behavior. Every problem has a stable code, field and severity so the API
-    and review UI can revalidate after edits.
-    """
+    """Kiểm tra số học và các trường bắt buộc của hóa đơn."""
     warnings: list[str] = []
     issues: list[ValidationIssue] = []
 

@@ -8,7 +8,6 @@ if str(ROOT) not in sys.path:
 
 from evaluation.evaluate_metrics import cer, entity_scores, evaluate, wer
 
-
 def test_metrics_exact_and_tolerant_money(tmp_path):
     assert cer("abc", "abc") == 0
     assert wer("một hai", "một hai") == 0
@@ -20,7 +19,6 @@ def test_metrics_exact_and_tolerant_money(tmp_path):
     result = evaluate(fixture)
     assert result["samples"] == 1
     assert result["entity"]["f1"] == 1
-
 
 def test_entity_micro_f1_aggregates_counts_over_the_whole_corpus(tmp_path):
     rows = [

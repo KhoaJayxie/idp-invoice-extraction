@@ -28,7 +28,7 @@
   const money = (value) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(Number(value || 0));
   const percent = (value) => `${(Number(value || 0) * 100).toFixed(1)}%`;
   const formatDate = (value) => {
-    if (!value) return "—";
+    if (!value) return "-";
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
   };
@@ -44,7 +44,7 @@
   async function api(path, options = {}) {
     const response = await fetch(path, options);
     let body = null;
-    try { body = await response.json(); } catch (_) { /* non-JSON errors are handled below */ }
+    try { body = await response.json(); } catch (_) { }
     if (!response.ok) {
       const detail = body && (body.detail || body.message);
       if (detail && typeof detail === "object") {
@@ -62,9 +62,7 @@
     $("api-label").textContent = label;
   }
 
-  // aria-busy on the form is the single observable "work in flight" signal:
-  // assistive tech announces it, and callers can wait on it instead of
-  // polling static labels that are already on screen before the request runs.
+  // aria-busy trên form là tín hiệu "đang có tác vụ chạy" để công bố và để chờ.
   function setFormBusy(busy) {
     const form = $("invoice-form");
     if (!form) return;
@@ -75,14 +73,14 @@
   async function checkHealth() {
     try {
       const health = await api("/health");
-      setApiStatus(true, `API sẵn sàng · ${health.pipeline_mode}`);
+      setApiStatus(true, `API sẵn sàng (${health.pipeline_mode})`);
     } catch (_) {
       setApiStatus(false, "Không kết nối được API");
     }
     try {
       const status = await api("/api/ocr/status");
       renderOcrStatus(status);
-    } catch (_) { /* status chip stays neutral */ }
+    } catch (_) { }
   }
 
   function renderOcrStatus(status) {
@@ -91,7 +89,7 @@
     const engine = status.engine || {};
     if (status.use_paddle && engine.backend === "paddleocr") {
       const device = engine.device === "gpu" ? "GPU (CUDA)" : engine.device === "pending" ? "đang khởi tạo" : engine.device === "unavailable" ? "chưa sẵn sàng" : "CPU";
-      chip.textContent = `OCR: PaddleOCR · ${device} · ${engine.lang || "vi"}`;
+      chip.textContent = `OCR: PaddleOCR - ${device} - ${engine.lang || "vi"}`;
       chip.className = `ocr-engine-chip ${engine.device === "unavailable" ? "offline" : engine.device === "pending" ? "pending" : "online"}`;
     } else if (status.use_paddle) {
       chip.textContent = "OCR: đang khởi tạo model…";
@@ -102,8 +100,6 @@
     }
     if (status.warning) chip.title = status.warning;
     renderVlmStatus(status);
-    // Real mode never reads sidecar text — say so instead of accepting input
-    // that would silently be ignored.
     const sidecar = document.querySelector(".sidecar-settings");
     if (sidecar) {
       if (status.use_paddle && status.strict) {
@@ -122,7 +118,7 @@
     chip.hidden = false;
     if (status.vlm_available) {
       const model = (status.vlm_provider === "local" ? (status.vlm_local_model || "").split("/").pop() : status.vlm_provider) || "VLM";
-      chip.textContent = `VLM dự phòng: sẵn sàng · ${model}`;
+      chip.textContent = `VLM dự phòng: sẵn sàng (${model})`;
       chip.title = "Hybrid mode sẽ gọi VLM này khi OCR+KIE thiếu dữ liệu hoặc validation lỗi.";
     } else {
       chip.textContent = "VLM dự phòng: chưa cấu hình";
@@ -187,8 +183,6 @@
     $("zoom-out").addEventListener("click", () => setZoom(state.zoom - .2));
     $("zoom-reset").addEventListener("click", () => { state.zoom = 1; state.panX = 0; state.panY = 0; applyZoom(); });
     window.addEventListener("resize", drawBoxes);
-    // Redraw whenever the stage or image box changes size (panel reflow,
-    // details toggles, font loading) so the overlay never drifts.
     if (window.ResizeObserver) {
       state.resizeObserver = new ResizeObserver(() => drawBoxes());
       state.resizeObserver.observe($("image-stage"));
@@ -226,7 +220,7 @@
     $("review-status").textContent = "Sẵn sàng rút trích";
     $("review-status").className = "status-pill status-neutral";
     $("box-count").textContent = "0 vùng";
-    $("image-metrics").replaceChildren(textNode("Ảnh đã chọn · nhấn “Rút trích” để bắt đầu."));
+    $("image-metrics").replaceChildren(textNode("Ảnh đã chọn, nhấn “Rút trích” để bắt đầu."));
     renderOCRList();
     showToast(`Đã chọn ${file.name}`);
   }
@@ -264,8 +258,6 @@
     if (!state.file) { showToast("Hãy chọn ảnh trước.", true); return; }
     const button = $("extract-button");
     if (button) button.disabled = true;
-    // aria-busy is the single source of truth for "an extraction is running";
-    // it also exposes the state to assistive tech and to UI tests.
     setFormBusy(true);
     const form = new FormData();
     form.append("file", state.file);
@@ -281,7 +273,6 @@
       state.fieldDetails = result.field_details || {};
       state.invoiceId = null;
       state.previewSources = {
-        // aligned is the geometric image used for OCR, so boxes remain exact.
         original: result.aligned_image_url ? withApiBase(result.aligned_image_url) : state.localUrl,
         enhanced: result.processed_image_url ? withApiBase(result.processed_image_url) : null,
         binary: result.binary_image_url ? withApiBase(result.binary_image_url) : null,
@@ -313,7 +304,7 @@
     state.currentVariant = variant;
     const image = $("receipt-image");
     image.onload = drawBoxes;
-    image.onerror = () => { /* keep the previous frame visible */ };
+    image.onerror = () => { };
     image.src = state.previewSources[variant];
     document.querySelectorAll(".segment").forEach((button) => {
       const active = button.dataset.variant === variant;
@@ -335,8 +326,6 @@
   function setZoom(value, clientX = null, clientY = null) {
     const next = Math.max(1, Math.min(4, Math.round(value * 10) / 10));
     if (next === state.zoom) return;
-    // Keep the point under the cursor stable while scaling around the layer's
-    // center; this makes inspecting a small field feel natural.
     if (clientX !== null && clientY !== null) {
       const rect = $("image-stage").getBoundingClientRect();
       const ratio = next / state.zoom - 1;
@@ -347,17 +336,12 @@
     applyZoom();
   }
 
-  // The <img> can be letterboxed by object-fit when we stretch it, so the
-  // element rect is not always the content rect; boxes must map onto the
-  // content, otherwise they drift off the text.
   function imageContentRect() {
     const image = $("receipt-image");
     const stageRect = $("image-stage").getBoundingClientRect();
     if (!image.complete || !image.naturalWidth) return null;
     const rect = image.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) return null;
-    // getBoundingClientRect includes the zoom transform, so the natural
-    // dimensions map directly to the transformed image content.
     return {
       stageRect,
       left: rect.left - stageRect.left,
@@ -368,8 +352,6 @@
   }
 
   function sourceDimensions() {
-    // Boxes are stored in processed-image pixels; the displayed aligned/enhanced/
-    // binary artifacts share those dimensions exactly.
     const image = $("receipt-image");
     const metadata = state.previewMetadata || (state.response && state.response.preprocess);
     return {
@@ -440,7 +422,7 @@
     drawBoxes();
     const item = state.boxes[index];
     const tooltip = $("box-tooltip");
-    tooltip.textContent = `${item.label || "OCR"} · ${item.text || "(trống)"} · ${percent(item.confidence)}`;
+    tooltip.textContent = `${item.label || "OCR"}: ${item.text || "(trống)"} (${percent(item.confidence)})`;
     const stageRect = $("image-stage").getBoundingClientRect();
     const left = Math.max(8, Math.min(event.clientX - stageRect.left + 12, stageRect.width - 220));
     const top = Math.max(8, event.clientY - stageRect.top - 42);
@@ -514,11 +496,11 @@
       const row = document.createElement("button");
       row.type = "button"; row.className = "field-review-row"; row.dataset.field = field;
       const title = document.createElement("strong"); title.textContent = FIELD_LABELS[field] || field;
-      const value = document.createElement("span"); value.className = "field-review-value"; value.textContent = detail.value === undefined ? "—" : String(detail.value);
+      const value = document.createElement("span"); value.className = "field-review-value"; value.textContent = detail.value === undefined ? "-" : String(detail.value);
       const meta = document.createElement("span"); meta.className = "field-review-meta";
-      const confidence = detail.kie_conf === null || detail.kie_conf === undefined ? "VLM · chưa chấm điểm" : `KIE ${percent(detail.kie_conf)}`;
+      const confidence = detail.kie_conf === null || detail.kie_conf === undefined ? "VLM (chưa chấm điểm)" : `KIE ${percent(detail.kie_conf)}`;
       const source = detail.source || (state.response?.sources || {})[field] || "kie";
-      meta.textContent = `${confidence} · ${source.toUpperCase()}${detail.method ? ` · ${detail.method}` : ""}`;
+      meta.textContent = `${confidence} - ${source.toUpperCase()}${detail.method ? ` - ${detail.method}` : ""}`;
       row.append(title, value, meta);
       row.addEventListener("click", () => {
         const ids = Array.isArray(detail.box_ids) ? detail.box_ids : [];
@@ -540,7 +522,7 @@
     const metrics = [
       `Kích thước ${metadata.processed_width}×${metadata.processed_height}`,
       `Biên trang ${metadata.document_detected ? percent(metadata.document_confidence) : "không thấy"}`,
-      `Deskew ${metadata.deskew_applied ? `${Number(metadata.deskew_angle).toFixed(1)}°` : "—"}`,
+      `Deskew ${metadata.deskew_applied ? `${Number(metadata.deskew_angle).toFixed(1)}°` : "-"}`,
       `Độ nét ${Number(metadata.blur_score || 0).toFixed(0)}`,
       `Tương phản ${Number(metadata.contrast_std || 0).toFixed(1)}`,
     ];
@@ -549,7 +531,7 @@
       if (state.response.engine && state.response.engine.device) metrics.push(`Thiết bị ${state.response.engine.device === "gpu" ? "GPU" : "CPU"}`);
     }
     metrics.forEach((value) => { const chip = document.createElement("span"); chip.className = "metric-chip"; chip.textContent = value; target.append(chip); });
-    (metadata.warnings || []).slice(0, 3).forEach((value) => { const chip = document.createElement("span"); chip.className = "metric-chip metric-warning"; chip.textContent = `⚠ ${value}`; target.append(chip); });
+    (metadata.warnings || []).slice(0, 3).forEach((value) => { const chip = document.createElement("span"); chip.className = "metric-chip metric-warning"; chip.textContent = value; target.append(chip); });
   }
 
   function updateConfidence(value) {
@@ -561,9 +543,9 @@
 
   function updateReviewStatus(status, confidence) {
     const element = $("review-status");
-    const labels = { VERIFIED: "✓ Đã xác minh", VALIDATED: "✓ Đã xác nhận", REJECTED: "× Đã từ chối", NEEDS_REVIEW: "! Cần kiểm tra" };
+    const labels = { VERIFIED: "Đã xác minh", VALIDATED: "Đã xác nhận", REJECTED: "Đã từ chối", NEEDS_REVIEW: "Cần kiểm tra" };
     const classes = { VERIFIED: "status-valid", VALIDATED: "status-valid", REJECTED: "status-rejected", NEEDS_REVIEW: "status-review" };
-    element.textContent = labels[status] || "! Cần kiểm tra";
+    element.textContent = labels[status] || "Cần kiểm tra";
     element.className = `status-pill ${classes[status] || "status-review"}`;
     updateConfidence(confidence);
     if ($("status")) $("status").value = status || "NEEDS_REVIEW";
@@ -619,12 +601,12 @@
     const delta = total - expected;
     const target = $("math-check");
     target.className = `math-check ${total > 0 && Math.abs(delta) <= Math.max(1, Math.abs(total) * .01) ? "pass" : "fail"}`;
-    target.textContent = `Hàng hóa ${money(lineSum)} + thuế ${money(tax)} − giảm ${money(discount)} = ${money(expected)} · tổng nhập ${money(total)} · lệch ${money(delta)}`;
+    target.textContent = `Hàng hóa ${money(lineSum)} + thuế ${money(tax)} - giảm ${money(discount)} = ${money(expected)}, tổng nhập ${money(total)}, lệch ${money(delta)}`;
   }
 
   function renderWarnings(warnings) {
     const target = $("warnings"); target.replaceChildren();
-    warnings.forEach((message) => { const item = document.createElement("div"); item.className = "warning-item"; const mark = document.createElement("span"); mark.className = "warning-mark"; mark.textContent = "⚠"; const text = document.createElement("span"); text.textContent = message; item.append(mark, text); target.append(item); });
+    warnings.forEach((message) => { const item = document.createElement("div"); item.className = "warning-item"; item.textContent = message; target.append(item); });
   }
 
   function renderValidationIssues(issues) {
@@ -636,7 +618,7 @@
     state.validationIssues.forEach((issue) => {
       const item = document.createElement("div");
       item.className = `validation-issue validation-${issue.severity || "warning"}`;
-      item.textContent = `${String(issue.severity || "warning").toUpperCase()} · ${issue.field}: ${issue.message}`;
+      item.textContent = `${String(issue.severity || "warning").toUpperCase()} - ${issue.field}: ${issue.message}`;
       target.append(item);
     });
   }
@@ -650,7 +632,7 @@
     const reasons = result.fallback_reasons || [];
     const chips = [];
     if (result.vlm_triggered) {
-      chips.push(`VLM dự phòng: ĐÃ CHẠY${reasons.length ? ` — ${reasons.join("; ")}` : ""}`);
+      chips.push(`VLM dự phòng: ĐÃ CHẠY${reasons.length ? ` - ${reasons.join("; ")}` : ""}`);
     } else if (reasons.length) {
       chips.push(`VLM dự phòng: không chạy (${reasons.join("; ")})`);
     }
@@ -660,18 +642,13 @@
     if (agreedFields.length) chips.push(`KIE và VLM khớp nhau: ${agreedFields.join(", ")}`);
     conflicts.forEach((conflict) => {
       const state = conflict.resolved ? "đã xử lý" : "CẦN SOÁT";
-      chips.push(`Bất đồng ${conflict.field} (${state}): KIE “${conflict.kie_value}” vs VLM “${conflict.vlm_value}” → giữ ${String(conflict.chosen_source).toUpperCase()}`);
+      chips.push(`Bất đồng ${conflict.field} (${state}): KIE “${conflict.kie_value}” vs VLM “${conflict.vlm_value}”, giữ ${String(conflict.chosen_source).toUpperCase()}`);
     });
     if (!chips.length) return;
     chips.forEach((message) => {
       const item = document.createElement("div");
       item.className = "warning-item provenance-item";
-      const mark = document.createElement("span");
-      mark.className = "warning-mark";
-      mark.textContent = result.vlm_triggered ? "⚡" : "🔗";
-      const text = document.createElement("span");
-      text.textContent = message;
-      item.append(mark, text);
+      item.textContent = message;
       target.append(item);
     });
   }
@@ -777,8 +754,8 @@
     if (!history || !history.length) { target.append(textNode("Chưa có lịch sử.")); return; }
     history.slice().reverse().forEach((event) => {
       const row = document.createElement("div"); row.className = "history-event";
-      const type = event.type === "review_action" ? `${event.status} · ${event.note || "Không có ghi chú"}` : "Đã hiệu chỉnh dữ liệu";
-      row.textContent = `${type} · ${formatDate(event.timestamp)}`;
+      const type = event.type === "review_action" ? `${event.status} - ${event.note || "Không có ghi chú"}` : "Đã hiệu chỉnh dữ liệu";
+      row.textContent = `${type} - ${formatDate(event.timestamp)}`;
       target.append(row);
     });
   }
@@ -820,8 +797,8 @@
         const title = document.createElement("strong"); title.textContent = row.invoice_id || row.seller || `Hóa đơn #${row.id}`;
         const total = document.createElement("span"); total.textContent = money(row.total_cost);
         const status = document.createElement("span"); status.className = "history-status";
-        const statusLabels = { VERIFIED: "✓ Đã xác minh", VALIDATED: "✓ Đã xác nhận", REJECTED: "× Đã từ chối", NEEDS_REVIEW: "! Cần kiểm tra" };
-        status.textContent = `${statusLabels[row.status] || row.status} · ${formatDate(row.updated_at || row.created_at)}`;
+        const statusLabels = { VERIFIED: "Đã xác minh", VALIDATED: "Đã xác nhận", REJECTED: "Đã từ chối", NEEDS_REVIEW: "Cần kiểm tra" };
+        status.textContent = `${statusLabels[row.status] || row.status} - ${formatDate(row.updated_at || row.created_at)}`;
         button.append(title, total, status); button.addEventListener("click", () => loadInvoice(row.id)); target.append(button);
       });
     } catch (error) { showToast(error.message, true); }
@@ -869,9 +846,6 @@
         conflicts: (row.raw_json || {}).conflicts || [],
       });
       updateMetrics(row.preprocessing_json);
-      // Boxes are stored in aligned-image coordinates; without the aligned
-      // artifact they cannot be mapped onto the raw upload, so hide them
-      // instead of drawing them at wrong positions.
       if (!row.aligned_image_url) {
         state.boxes = [];
         state.response.boxes = [];
@@ -959,7 +933,6 @@
     });
   }
 
-  // The action is placed beside the file controls only after the DOM exists.
   function addExtractButton() {
     const toolbar = document.querySelector(".image-toolbar");
     if (!toolbar || $("extract-button")) return;

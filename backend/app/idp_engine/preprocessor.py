@@ -1,12 +1,5 @@
 from __future__ import annotations
 
-"""Production-oriented image preparation for Vietnamese receipt photographs.
-
-The preprocessor deliberately returns every useful intermediate instead of only
-one grayscale image. This makes it possible to inspect failures in the UI and
-keeps OCR coordinates tied to the exact image sent to the detector.
-"""
-
 from dataclasses import asdict, dataclass
 from io import BytesIO
 from pathlib import Path
@@ -16,7 +9,7 @@ try:
     import cv2
     import numpy as np
     from PIL import Image, ImageOps
-except ImportError:  # pragma: no cover - exercised only in minimal imports
+except ImportError:  # pragma: no cover
     cv2 = None
     np = None
     Image = None
@@ -24,10 +17,8 @@ except ImportError:  # pragma: no cover - exercised only in minimal imports
 
 from ..schemas.invoice import PreprocessMetadata
 
-
 class ImagePreprocessingError(ValueError):
-    """Raised when an upload is not a decodable, supported image."""
-
+    pass
 
 @dataclass(slots=True)
 class PreprocessConfig:
@@ -44,11 +35,8 @@ class PreprocessConfig:
     jpeg_quality: int = 88
     max_decoded_pixels: int = 40_000_000
 
-
 @dataclass(slots=True)
 class PreprocessResult:
-    """All image variants and metadata produced for one upload."""
-
     original_bgr: Any
     enhanced_gray: Any
     binary: Any
@@ -78,15 +66,7 @@ class PreprocessResult:
             raise ValueError(f"Unknown image variant: {variant}")
         return encode_data_url(image, quality=quality, png=variant == "binary")
 
-
 class ImagePreprocessor:
-    """Normalize, rectify and enhance receipt images with safe fallbacks.
-
-    A failed page contour is not a fatal error: the original oriented image is
-    retained and the warning is surfaced to the reviewer. This is important for
-    thermal receipts whose border is often missing or blends into the table.
-    """
-
     def __init__(self, config: PreprocessConfig | None = None, max_bytes: int = 12_000_000):
         self.config = config or PreprocessConfig()
         self.max_bytes = max_bytes
@@ -124,7 +104,7 @@ class ImagePreprocessor:
         else:
             warnings.append("Đã tắt tự động cắt/căn chỉnh phối cảnh.")
 
-        # A very large perspective warp can exceed the configured safety bound.
+        # Warp phối cảnh có thể phóng to ảnh vượt giới hạn, nên resize lại.
         image, post_warp_scale = self._resize_to_limit(image, config.max_dimension)
         scale *= post_warp_scale
 
@@ -204,8 +184,6 @@ class ImagePreprocessor:
             contrast_std=contrast_std,
             warnings=warnings,
         )
-        # Keep a color copy after geometric transforms and before enhancement;
-        # overlay coordinates now match this image exactly.
         display_original = image.copy()
         return PreprocessResult(
             original_bgr=display_original,
@@ -219,12 +197,6 @@ class ImagePreprocessor:
     def detect_document(
         self, image: Any, min_area_ratio: float | None = None
     ) -> tuple[Any | None, float]:
-        """Find the best convex quadrilateral around a page/receipt.
-
-        Detection runs on a small copy for speed, then maps corners back to the
-        input image. The score combines area and rectangularity, avoiding a tiny
-        text contour being mistaken for the document.
-        """
         self._require_dependencies()
         min_area_ratio = min_area_ratio or self.config.min_document_area_ratio
         height, width = image.shape[:2]
@@ -257,8 +229,6 @@ class ImagePreprocessor:
                 continue
             approx = cv2.approxPolyDP(contour, 0.02 * perimeter, True)
             if len(approx) != 4 or not cv2.isContourConvex(approx):
-                # A stricter epsilon can recover corners on rounded receipt
-                # edges without accepting arbitrary text contours.
                 approx = cv2.approxPolyDP(contour, 0.035 * perimeter, True)
             if len(approx) != 4 or not cv2.isContourConvex(approx):
                 continue
@@ -366,7 +336,6 @@ class ImagePreprocessor:
         height = max(int(np.linalg.norm(tr - br)), int(np.linalg.norm(tl - bl)))
         if width < 32 or height < 32:
             return None, None
-        # Avoid a portrait receipt becoming an accidentally microscopic output.
         target = np.array([[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]], dtype=np.float32)
         matrix = cv2.getPerspectiveTransform(ordered.astype(np.float32), target)
         warped = cv2.warpPerspective(image, matrix, (width, height), borderMode=cv2.BORDER_REPLICATE)
@@ -400,8 +369,6 @@ class ImagePreprocessor:
         rect = cv2.minAreaRect(coordinates.astype(np.float32))
         raw_angle = float(rect[-1])
         angle = -(90.0 + raw_angle) if raw_angle < -45.0 else -raw_angle
-        # A perfectly axis-aligned page yields ±90°; that is "not skewed", not
-        # an extreme tilt, so ignore it instead of warning about a clamp.
         if abs(angle) >= 85.0:
             return None
         return float(angle)
@@ -423,10 +390,6 @@ class ImagePreprocessor:
     def _correct_illumination(gray: Any) -> Any:
         height, width = gray.shape[:2]
         min_side = min(height, width)
-        # The background estimate is low-frequency by construction, so the
-        # expensive morphological close runs on a downscaled copy and is
-        # upscaled before the division — visually identical and ~10x faster
-        # on full-resolution scans.
         scale = min(1.0, 720.0 / max(height, width))
         if scale < 1.0:
             small = cv2.resize(gray, (max(2, round(width * scale)), max(2, round(height * scale))), interpolation=cv2.INTER_AREA)
@@ -505,7 +468,6 @@ class ImagePreprocessor:
     def _require_dependencies() -> None:
         if cv2 is None or np is None or Image is None:
             raise RuntimeError("Image preprocessing requires opencv-python-headless, numpy and Pillow.")
-
 
 def encode_data_url(image: Any, quality: int = 88, png: bool = False) -> str:
     if cv2 is None:

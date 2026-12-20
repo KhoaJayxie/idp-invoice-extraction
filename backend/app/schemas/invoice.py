@@ -5,23 +5,16 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-
-# VALIDATED is retained as a read/write compatibility alias for records created
-# before the human-review workflow. New review actions use VERIFIED explicitly.
 ReviewStatus = Literal["NEEDS_REVIEW", "VERIFIED", "REJECTED", "VALIDATED"]
 ActionStatus = Literal["NEEDS_REVIEW", "VERIFIED", "REJECTED"]
 ValidationSeverity = Literal["info", "warning", "error", "critical"]
 
-
 class Box(BaseModel):
-    """An OCR/KIE rectangle in processed-image pixel coordinates."""
-
     text: str = ""
     box: list[float] = Field(min_length=4, max_length=4)
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     label: str | None = None
     source: str = "ocr"
-
 
 class LineItem(BaseModel):
     name: str = ""
@@ -30,9 +23,7 @@ class LineItem(BaseModel):
     amount: float = 0.0
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     bbox: list[float] | None = Field(default=None, min_length=4, max_length=4)
-    # Explicit presence flags distinguish an omitted value from a real zero.
     field_presence: dict[str, bool] = Field(default_factory=dict)
-
 
 class InvoiceData(BaseModel):
     invoice_id: str | None = None
@@ -51,15 +42,12 @@ class InvoiceData(BaseModel):
     discount: float = 0.0
     total_cost: float = 0.0
     discount_rate: float | None = Field(default=None, ge=0.0, le=100.0)
-    # Optional fields are populated when the source explicitly exposes them;
-    # legacy extraction payloads remain valid.
     tax_rate: float | None = Field(default=None, ge=0.0, le=100.0)
     tax_included: bool | None = None
     rounding: float = 0.0
     field_presence: dict[str, bool] = Field(default_factory=dict)
     items: list[LineItem] = Field(default_factory=list)
     field_confidence: dict[str, float] = Field(default_factory=dict)
-
 
 class ValidationIssue(BaseModel):
     field: str
@@ -68,7 +56,6 @@ class ValidationIssue(BaseModel):
     severity: ValidationSeverity
     value: Any = None
     expected: Any = None
-
 
 class DuplicateMatch(BaseModel):
     id: int
@@ -79,15 +66,12 @@ class DuplicateMatch(BaseModel):
     status: str
     created_at: datetime | None = None
 
-
 class DuplicateResponse(BaseModel):
     duplicates: list[DuplicateMatch] = Field(default_factory=list)
-
 
 class ValidationRequest(BaseModel):
     validation_override: bool = False
     validation_override_reason: str | None = Field(default=None, max_length=2000)
-
 
 class InvoiceCreate(InvoiceData):
     status: ReviewStatus = "NEEDS_REVIEW"
@@ -107,7 +91,6 @@ class InvoiceCreate(InvoiceData):
     validation_override_reason: str | None = Field(default=None, max_length=2000)
     duplicate_override: bool = False
     duplicate_override_reason: str | None = Field(default=None, max_length=2000)
-
 
 class InvoiceUpdate(BaseModel):
     invoice_id: str | None = None
@@ -166,20 +149,17 @@ class InvoiceOut(InvoiceCreate):
     updated_at: datetime | None = None
     model_config = ConfigDict(from_attributes=True)
 
-
 class ReviewAction(BaseModel):
     status: ActionStatus
     note: str | None = Field(default=None, max_length=2000)
     validation_override: bool = False
     validation_override_reason: str | None = Field(default=None, max_length=2000)
 
-
 class ReviewActionOut(BaseModel):
     id: int
     status: ActionStatus
     note: str | None = None
     timestamp: datetime
-
 
 class MathCheck(BaseModel):
     line_sum: float = 0.0
@@ -191,14 +171,12 @@ class MathCheck(BaseModel):
     passed: bool = False
     tolerance: float = 1.0
 
-
 class ValidationResultSchema(BaseModel):
     status: str
     confidence: float
     warnings: list[str] = Field(default_factory=list)
     issues: list[ValidationIssue] = Field(default_factory=list)
     math: MathCheck
-
 
 class PreprocessOptions(BaseModel):
     auto_perspective: bool = True
@@ -209,7 +187,6 @@ class PreprocessOptions(BaseModel):
     sharpen: bool = True
     binarize: bool = True
     max_dimension: int | None = Field(default=None, ge=256, le=8000)
-
 
 class PreprocessMetadata(BaseModel):
     original_width: int
@@ -233,7 +210,6 @@ class PreprocessMetadata(BaseModel):
     contrast_std: float = 0.0
     warnings: list[str] = Field(default_factory=list)
 
-
 class ExtractionResponse(BaseModel):
     invoice: InvoiceData
     status: str
@@ -255,29 +231,17 @@ class ExtractionResponse(BaseModel):
     binary_image_url: str | None = None
     timings: dict[str, float] = Field(default_factory=dict)
     engine: dict[str, Any] | None = None
-    # Per-field KIE breakdown: {field: {value, kie_conf, ocr_conf, method,
-    # box_ids}} — kie_conf combines the underlying OCR confidence with how
-    # strong the structural evidence was (label match, spatial fallback...),
-    # deliberately separate from the raw OCR confidence above.
     field_details: dict[str, dict[str, Any]] = Field(default_factory=dict)
-    # --- Hybrid (P4) provenance — all optional so OCR+KIE mode is unchanged.
-    # True when the quality gate fired and a VLM fallback actually ran.
     vlm_triggered: bool = False
-    # Why the quality gate asked for the VLM (missing fields, low confidence,
-    # failed validation...). Empty when the gate did not fire.
     fallback_reasons: list[str] = Field(default_factory=list)
-    # field -> "kie" | "vlm" | "kie+vlm" | "none" provenance of the final value.
     sources: dict[str, str] = Field(default_factory=dict)
-    # [{field, kie_value, vlm_value, chosen, chosen_source, resolved, reason}]
     conflicts: list[dict[str, Any]] = Field(default_factory=list)
-
 
 class PreviewResponse(BaseModel):
     original: str
     enhanced: str
     binary: str
     metadata: PreprocessMetadata
-
 
 class StatsResponse(BaseModel):
     invoice_count: int

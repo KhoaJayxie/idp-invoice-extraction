@@ -12,15 +12,8 @@ from backend.app.config import get_settings
 from backend.app.database import Base, get_db
 from backend.app.main import app
 
-
 @pytest.fixture(scope="session", autouse=True)
 def isolated_test_database(tmp_path_factory: pytest.TempPathFactory) -> Generator[None, None, None]:
-    """Keep API tests from writing rows/files into the demo runtime directories.
-
-    Tests also pin the offline demo OCR settings so the suite stays
-    deterministic on machines where PaddleOCR is installed and `.env` enables
-    real mode (strict real mode intentionally ignores sidecar text).
-    """
     runtime = get_settings()
     original_upload_dir = runtime.upload_dir
     original_processed_dir = runtime.processed_dir

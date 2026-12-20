@@ -1,8 +1,4 @@
-"""Render the live benchmark JSON as a readable report log.
-
-Separates live-inference numbers from anything else and prints the per-group
-analysis the reviewer needs. Writes UTF-8 so Vietnamese diacritics survive.
-"""
+"""Dịch JSON benchmark live thành báo cáo log dễ đọc (mã hóa UTF-8)."""
 from __future__ import annotations
 
 import argparse
@@ -10,20 +6,17 @@ import json
 from pathlib import Path
 import sys
 
-
 def _pct(value) -> str:
-    return "—" if value is None else f"{value * 100:5.1f}%"
-
+    return "-" if value is None else f"{value * 100:5.1f}%"
 
 def _ms(value) -> str:
-    return "—" if value is None else f"{value:,.0f}"
-
+    return "-" if value is None else f"{value:,.0f}"
 
 def render(data: dict) -> str:
     lines: list[str] = []
     w = lines.append
     w("=" * 78)
-    w("P9 LIVE BENCHMARK — OCR+Spatial KIE  vs  VLM-only  vs  Hybrid")
+    w("BENCHMARK LIVE - OCR+Spatial KIE  vs  VLM-only  vs  Hybrid")
     w("=" * 78)
     w(f"Created        : {data.get('created_at')}")
     w(f"Dataset        : {data.get('dataset')}")
@@ -84,7 +77,7 @@ def render(data: dict) -> str:
         for key in order:
             entry = per.get(key)
             if not entry:
-                cells.append(f"{'—':>24}")
+                cells.append(f"{'-':>24}")
                 continue
             n = entry.get("rows", n)
             cells.append(f"{_pct(entry['field_accuracy']):>12}/{_pct(entry['exact_match']):>11}")
@@ -124,7 +117,6 @@ def render(data: dict) -> str:
     w("- VRAM peak is the worker's torch.cuda.max_memory_allocated during generate().")
     return "\n".join(lines)
 
-
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--in", dest="source", type=Path, required=True)
@@ -139,7 +131,6 @@ def main() -> int:
         pass
     print(text)
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

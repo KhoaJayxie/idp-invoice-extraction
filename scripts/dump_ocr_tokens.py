@@ -1,12 +1,6 @@
-"""Dump real OCR tokens for KIE fixtures.
+"""Chạy preprocess + PaddleOCR thật trên ảnh demo và lưu token OCR ra file JSON.
 
-Runs the real preprocess -> PaddleOCR GPU chain on selected demo images and
-stores the raw tokens (text, box, confidence) under evaluation/fixtures/
-ocr_tokens/<name>.json so tests and the KIE comparator can replay them
-without re-running inference.
-
-Usage: python scripts/dump_ocr_tokens.py            # all mappings
-       python scripts/dump_ocr_tokens.py vat_convert_abc
+Dùng cho test và so sánh KIE mà không cần chạy lại suy luận.
 """
 
 from __future__ import annotations
@@ -26,7 +20,6 @@ from backend.app.schemas.invoice import PreprocessOptions  # noqa: E402
 UPLOADS = PROJECT_ROOT / "data" / "uploads"
 OUT_DIR = PROJECT_ROOT / "evaluation" / "fixtures" / "ocr_tokens"
 
-# name -> uploaded file (unique file content; duplicates by hash are skipped)
 MAPPINGS = {
     "vat_blurred": "47e6f7632dcb4c18afb84b07482174e1_xuat-hoa-don-cho-cong-ty-nuoc-ngoai-7.jpg",
     "vat_convert_abc": "6704dc349763426782aa1b6d230224e2_1794117724472_4565988928609748123_4565988928609748123_36a85cce39d7ec1ed29bb9602b.jpg",
@@ -36,7 +29,6 @@ MAPPINGS = {
     "my_crosschannel": "fa5a3746f6d941f2b8c3b567b2eddeeb_X51005230657.jpg",
     "my_lightroom": "5e546d8ad8374aa4b2cb793f2e2a7c26_X51005303661.jpg",
 }
-
 
 def main() -> int:
     wanted = set(sys.argv[1:]) or set(MAPPINGS)
@@ -78,7 +70,7 @@ def main() -> int:
         try:
             processed = preprocessor.process(image, PreprocessOptions())
             tokens = detector.detect(processed, source_path=str(image))
-        except Exception as exc:  # noqa: BLE001 - report and continue
+        except Exception as exc:  # noqa: BLE001
             print(f"FAILED {name}: {exc}")
             failures += 1
             continue
@@ -94,7 +86,6 @@ def main() -> int:
         out_path.write_text(json.dumps(dump, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"OK {name}: {len(tokens)} tokens -> {out_path.name}")
     return 1 if failures else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

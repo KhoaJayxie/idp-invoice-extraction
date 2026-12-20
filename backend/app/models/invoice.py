@@ -8,10 +8,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..database import Base
 
-
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
-
 
 class Invoice(Base):
     __tablename__ = "invoices"
@@ -48,8 +46,6 @@ class Invoice(Base):
     original_filename: Mapped[str | None] = mapped_column(String(255))
     raw_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     preprocessing_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
-    # AI output is immutable after extraction; raw_json contains the overlay
-    # and provenance, while this snapshot preserves the exact editable draft.
     original_prediction: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     correction_history: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, default=list)
     validation_issues: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, default=list)
@@ -66,7 +62,6 @@ class Invoice(Base):
     items: Mapped[list["InvoiceItem"]] = relationship(
         back_populates="invoice", cascade="all, delete-orphan", order_by="InvoiceItem.line_no"
     )
-
 
 class InvoiceItem(Base):
     __tablename__ = "invoice_items"

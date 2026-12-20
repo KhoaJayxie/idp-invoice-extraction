@@ -1,16 +1,4 @@
-"""Hybrid pipeline quality gates and OCR-KIE ↔ VLM reconciliation.
-
-Two pure-logic halves:
-
-1. **Assess** — decide whether the KIE result is good enough to skip the VLM.
-   Triggers stay conservative: the VLM runs only when a critical field is
-   missing/low-confidence, validation fails, or the goods grid looks collapsed.
-   A clean KIE result must not pay the VLM latency.
-2. **Reconcile** — merge KIE-first with VLM-fills-gaps. KIE values with solid
-   evidence are never overwritten just because the VLM disagrees; VLM values
-   are only accepted for fields where KIE had nothing solid. Unresolved
-   conflicts surface as warnings and force ``NEEDS_REVIEW``.
-"""
+"""Cổng chất lượng và hợp nhất kết quả OCR-KIE với VLM dự phòng."""
 
 from __future__ import annotations
 
@@ -21,8 +9,6 @@ from typing import Any
 
 from ..schemas.invoice import InvoiceData, LineItem
 
-# Fields whose absence most likely means the extraction missed the receipt's
-# header or summary block. Present + confident ⇒ skip the VLM.
 CRITICAL_FIELDS = ("total_cost", "seller", "invoice_id", "timestamp")
 
 TEXT_FIELDS = (
@@ -31,30 +17,20 @@ TEXT_FIELDS = (
 )
 MONEY_FIELDS = ("subtotal", "tax", "discount", "total_cost")
 
-# kie_conf >= this ⇒ KIE evidence is strong enough that the VLM must not
-# overwrite it (spec: never overwrite KIE solely because the VLM disagrees).
 STRONG_KIE_CONF = 0.75
-# VLM-proposed values below this confidence are never accepted (no evidence).
 MIN_VLM_ACCEPT_CONF = 0.3
-# Money fields: a VLM/KIE numeric delta inside this ratio is a punctuation
-# misread, not a real conflict.
 MONEY_DELTA_RATIO = 0.02
-# Minimal quality bar for item rows accepted from the VLM.
 _MIN_ITEM_NAME_LEN = 1
 _MIN_ITEM_MONEY = 1.0
 
-
 @dataclass(slots=True)
 class QualityAssessment:
-    """Result of the gate that decides whether VLM fallback is worth running."""
-
     needs_vlm: bool
     triggers: list[str] = dc_field(default_factory=list)
     critical_missing: list[str] = dc_field(default_factory=list)
 
     def describe(self) -> str:
         return "; ".join(self.triggers) if self.triggers else "KIE đạt ngưỡng chất lượng"
-
 
 def assess_quality(
     data: InvoiceData,
@@ -63,7 +39,6 @@ def assess_quality(
     threshold: float,
     field_details: dict[str, dict[str, Any]] | None = None,
 ) -> QualityAssessment:
-    """Decide whether the OCR→KIE result justifies a VLM fallback run."""
     triggers: list[str] = []
     details = field_details or {}
 
@@ -84,7 +59,7 @@ def assess_quality(
         triggers.append("Trường quan trọng có độ tin cậy KIE thấp: " + ", ".join(weak_critical))
 
     if not validation_passed:
-        triggers.append("Validation tổng tiền không khớp (hàng hóa + thuế − giảm giá ≠ tổng).")
+        triggers.append("Validation tổng tiền không khớp (hàng hóa + thuế - giảm giá khác tổng).")
     if confidence < threshold:
         triggers.append(f"Độ tin cậy OCR tổng thể {confidence:.2f} < ngưỡng {threshold:.2f}.")
     if not data.items:
@@ -92,15 +67,11 @@ def assess_quality(
     elif len(data.items) == 1 and (data.total_cost or 0) > 0:
         item_amount = data.items[0].amount or data.items[0].quantity * data.items[0].unit_price
         if item_amount and abs(item_amount - data.total_cost) <= max(1.0, item_amount * 0.05):
-            # One line equal to the total is suspicious: a multi-line invoice
-            # whose grid collapsed into one row — OR a genuinely single-item
-            # receipt. The VLM gets a chance to find missed rows.
-            triggers.append("Chỉ có 1 dòng hàng khớp tổng — nghi ngờ gộp dòng.")
+            triggers.append("Chỉ có 1 dòng hàng khớp tổng - nghi ngờ gộp dòng.")
 
     return QualityAssessment(
         needs_vlm=bool(triggers), triggers=triggers, critical_missing=critical_missing
     )
-
 
 def _field_has_value(data: InvoiceData, name: str) -> bool:
     value = getattr(data, name, None)
@@ -108,18 +79,13 @@ def _field_has_value(data: InvoiceData, name: str) -> bool:
         return bool(value and float(value) > 0)
     return bool(value and str(value).strip())
 
-
 def _strong(detail: dict[str, Any] | None) -> bool:
     return bool(detail and detail.get("kie_conf", 0.0) >= STRONG_KIE_CONF)
-
 
 def _numbers_close(a: float, b: float) -> bool:
     return abs(a - b) <= max(1.0, max(abs(a), abs(b)) * MONEY_DELTA_RATIO)
 
-
 def _text_equivalent(a: Any, b: Any) -> bool:
-    """Lenient string compare: casefold + drop non-alphanumerics (both sides
-    are already Unicode-normalized by _normalize_invoice before comparing)."""
     def fold(value: Any) -> str:
         if isinstance(value, datetime):
             value = value.isoformat(timespec="seconds")
@@ -127,35 +93,23 @@ def _text_equivalent(a: Any, b: Any) -> bool:
 
     return fold(a) != "" and fold(a) == fold(b)
 
-
 def _money_equal(a: Any, b: Any) -> bool:
     try:
         return _numbers_close(float(a or 0), float(b or 0))
     except (TypeError, ValueError):
         return False
 
-
 def _money_block_self_consistent(invoice: InvoiceData) -> bool:
-    """Whether the invoice's own money arithmetic balances.
-
-    An invoice must satisfy ``subtotal + tax - discount == total``. When KIE
-    reads a total that genuinely belongs to a different subtotal (a dropped or
-    misread digit), its money block contradicts itself — the strongest
-    evidence-free signal that the total is wrong, even at high OCR confidence,
-    because per-token confidence cannot see that two numbers disagree. A KIE
-    block with fewer than two present money fields cannot be checked and is
-    treated as consistent (nothing to contradict).
-    """
+    """Khối tiền tự cân bằng khi tạm tính + thuế - giảm giá khớp tổng."""
     subtotal = float(getattr(invoice, "subtotal", 0.0) or 0.0)
     tax = float(getattr(invoice, "tax", 0.0) or 0.0)
     discount = float(getattr(invoice, "discount", 0.0) or 0.0)
     total = float(getattr(invoice, "total_cost", 0.0) or 0.0)
     present = [v for v in (subtotal, tax, discount, total) if v > 0]
     if len(present) < 2 or total <= 0:
-        return True  # not enough evidence to contradict
+        return True
     expected = subtotal + tax - discount
     return abs(expected - total) <= max(1.0, abs(total) * MONEY_DELTA_RATIO)
-
 
 def _datetime_equal(a: Any, b: Any) -> bool:
     a_dt = a if isinstance(a, datetime) else None
@@ -163,7 +117,6 @@ def _datetime_equal(a: Any, b: Any) -> bool:
     if a_dt is None or b_dt is None:
         return False
     return a_dt == b_dt
-
 
 def _items_equivalent(a: list[LineItem], b: list[LineItem]) -> bool:
     if len(a) != len(b):
@@ -178,9 +131,7 @@ def _items_equivalent(a: list[LineItem], b: list[LineItem]) -> bool:
             return False
     return True
 
-
 def _item_vlm_plausible(item: LineItem) -> bool:
-    """Reject VLM item rows that look fabricated: no name or impossible money."""
     name = (item.name or "").strip()
     if len(name) < _MIN_ITEM_NAME_LEN or not re.search(r"[^\d\s]", name):
         return False
@@ -192,11 +143,8 @@ def _item_vlm_plausible(item: LineItem) -> bool:
         return False
     return True
 
-
 @dataclass(slots=True)
 class ReconciliationResult:
-    """Outcome of merging the KIE draft with the VLM draft."""
-
     data: InvoiceData
     field_sources: dict[str, str] = dc_field(default_factory=dict)
     conflicts: list[dict[str, Any]] = dc_field(default_factory=list)
@@ -207,7 +155,6 @@ class ReconciliationResult:
     def unresolved(self) -> list[dict[str, Any]]:
         return [item for item in self.conflicts if not item.get("resolved", True)]
 
-
 def reconcile(
     kie: InvoiceData,
     kie_details: dict[str, dict[str, Any]],
@@ -215,27 +162,12 @@ def reconcile(
     vlm_evidence: dict[str, str] | None = None,
     vlm_field_confidence: dict[str, float] | None = None,
 ) -> tuple[ReconciliationResult, dict[str, dict[str, Any]]]:
-    """KIE-first merge. Returns the reconciled invoice plus full provenance.
+    """Hợp nhất KIE-first: giữ giá trị KIE đủ tin cậy, VLM chỉ lấp chỗ trống.
 
-    Rules per field (text/money/datetime):
-    - KIE present & strong (kie_conf >= STRONG_KIE_CONF): keep KIE. VLM
-      disagreement is recorded as a *resolved* conflict (policy = trust KIE).
-    - KIE present & weak, VLM agrees: keep KIE, source ``kie+vlm``.
-    - KIE present & weak, VLM disagrees with evidence: adopt VLM, mark the
-      conflict *unresolved* (human must confirm) → NEEDS_REVIEW downstream.
-    - KIE missing, VLM present: adopt VLM, source ``vlm`` (gap fill).
-    - VLM value missing/None: keep whatever KIE had.
-
-    Items: KIE rows win whenever present; VLM rows only fill an empty grid,
-    and only rows that pass a plausibility check (non-numeric name, sane
-    amounts).
+    Xung đột chưa xử lý được đánh dấu unresolved để xuống dưới là NEEDS_REVIEW.
     """
     vlm_evidence = vlm_evidence or {}
     vlm_conf = vlm_field_confidence or {}
-    # A self-contradictory KIE money block (subtotal+tax-discount != total)
-    # is not trustworthy evidence for its total: high per-token OCR confidence
-    # cannot detect that two numbers disagree. Such a total is allowed to lose
-    # to a VLM total, marked unresolved so a human still confirms it.
     kie_money_consistent = _money_block_self_consistent(kie)
     chosen_payload = kie.model_dump()
     sources: dict[str, str] = {}
@@ -246,6 +178,7 @@ def reconcile(
 
     def adopt_vlm(name: str, value: Any) -> None:
         chosen_payload[name] = value
+        chosen_payload.setdefault("field_presence", {})[name] = True
         sources[name] = "vlm"
         accepted.append(name)
         detail = {
@@ -284,13 +217,13 @@ def reconcile(
             elif _strong(kie_details.get(name)):
                 keep_kie(name, "kie")
                 conflicts.append(_conflict(name, kie_value, vlm_value, kie_value, "kie", True,
-                                           "KIE đủ tin cậy — giữ KIE, ghi nhận bất đồng VLM"))
+                                           "KIE đủ tin cậy - giữ KIE, ghi nhận bất đồng VLM"))
             else:
                 evidence = vlm_evidence.get(name)
                 if evidence:
                     adopt_vlm(name, vlm_value)
                     conflicts.append(_conflict(name, kie_value, vlm_value, vlm_value, "vlm", False,
-                                               f"KIE yếu + VLM có bằng chứng → dùng VLM (bằng chứng: “{evidence}”)"))
+                                               f"KIE yếu + VLM có bằng chứng, dùng VLM (bằng chứng: “{evidence}”)"))
                 else:
                     keep_kie(name, "kie")
                     rejected.append({"field": name, "reason": "VLM không có bằng chứng"})
@@ -311,8 +244,8 @@ def reconcile(
         vlm_value = float(getattr(vlm, name, 0.0) or 0.0)
         kie_present = kie_value > 0
         vlm_present = vlm_value > 0
-        # A broken money block suspends the "strong KIE wins" rule for the
-        # TOTAL only; subtotal/tax/discount keep their normal handling.
+        # Khối tiền KIE tự mâu thuẫn chỉ hạ quyền giữ tổng của KIE, không áp
+        # dụng cho subtotal/tax/discount.
         strong_but_contradicted = (
             name == "total_cost" and _strong(kie_details.get(name)) and not kie_money_consistent
         )
@@ -322,21 +255,19 @@ def reconcile(
             elif _strong(kie_details.get(name)) and not strong_but_contradicted:
                 keep_kie(name, "kie")
                 conflicts.append(_conflict(name, kie_value, vlm_value, kie_value, "kie", True,
-                                           "Số tiền KIE đủ tin cậy — giữ KIE"))
+                                           "Số tiền KIE đủ tin cậy - giữ KIE"))
             elif strong_but_contradicted:
-                # KIE confident but self-contradictory → prefer the VLM total,
-                # but leave the conflict UNRESOLVED so the invoice needs review.
                 adopt_vlm(name, vlm_value)
                 conflicts.append(_conflict(name, kie_value, vlm_value, vlm_value, "vlm", False,
-                                           "Khối tiền KIE tự mâu thuẫn (tạm tính+thuế−giảm≠tổng) "
-                                           "dù tin cậy cao → dùng tổng của VLM, cần người duyệt"))
+                                           "Khối tiền KIE tự mâu thuẫn (tạm tính+thuế-giảm khác tổng) "
+                                           "dù tin cậy cao, dùng tổng của VLM, cần người duyệt"))
             elif vlm_conf.get(name, 1.0) < MIN_VLM_ACCEPT_CONF:
                 keep_kie(name, "kie")
                 rejected.append({"field": name, "reason": "VLM tin cậy quá thấp"})
             else:
                 adopt_vlm(name, vlm_value)
                 conflicts.append(_conflict(name, kie_value, vlm_value, vlm_value, "vlm", False,
-                                           "KIE yếu + VLM khác số tiền → dùng VLM, cần người duyệt"))
+                                           "KIE yếu + VLM khác số tiền, dùng VLM, cần người duyệt"))
         elif kie_present:
             keep_kie(name, "kie")
         elif vlm_present:
@@ -356,12 +287,12 @@ def reconcile(
         elif _strong(kie_details.get("timestamp")):
             keep_kie("timestamp", "kie")
             conflicts.append(_conflict("timestamp", kie_ts.isoformat(), vlm_ts.isoformat(),
-                                       kie_ts.isoformat(), "kie", True, "Thời gian KIE đủ tin cậy — giữ KIE"))
+                                       kie_ts.isoformat(), "kie", True, "Thời gian KIE đủ tin cậy - giữ KIE"))
         elif vlm_evidence.get("timestamp"):
             adopt_vlm("timestamp", vlm_ts)
             conflicts.append(_conflict("timestamp", kie_ts.isoformat(), vlm_ts.isoformat(),
                                        vlm_ts.isoformat(), "vlm", False,
-                                       "KIE yếu + VLM có bằng chứng → dùng VLM, cần người duyệt"))
+                                       "KIE yếu + VLM có bằng chứng, dùng VLM, cần người duyệt"))
         else:
             keep_kie("timestamp", "kie")
             rejected.append({"field": "timestamp", "reason": "VLM thiếu bằng chứng"})
@@ -372,7 +303,6 @@ def reconcile(
     else:
         sources["timestamp"] = "none"
 
-    # Items: KIE grid wins; VLM only fills an empty grid with plausible rows.
     kie_items = list(kie.items or [])
     vlm_items = [item for item in (vlm.items or []) if _item_vlm_plausible(item)]
     if kie_items:
@@ -383,7 +313,7 @@ def reconcile(
         if vlm_items and not _items_equivalent(kie_items, vlm_items):
             conflicts.append(_conflict("items", f"{len(kie_items)} dòng (KIE)",
                                        f"{len(vlm_items)} dòng (VLM)", "KIE", "kie", True,
-                                       "KIE đã có lưới hàng hóa — giữ KIE"))
+                                       "KIE đã có lưới hàng hóa - giữ KIE"))
     elif vlm_items:
         chosen_payload["items"] = [item.model_dump() for item in vlm_items]
         sources["items"] = "vlm"
@@ -401,9 +331,8 @@ def reconcile(
 
     chosen_payload["field_confidence"] = dict(kie.field_confidence or {})
     for name in accepted:
-        # VLM-sourced fields get NO fabricated confidence score — the number
-        # would be fake precision. Field provenance (source + evidence) is the
-        # reviewer's signal instead.
+        # Không bịa điểm tin cậy cho trường lấy từ VLM; nguồn gốc (source +
+        # evidence) là tín hiệu cho người duyệt.
         chosen_payload["field_confidence"].pop(name, None)
     if kie_items:
         for index, item in enumerate(chosen_payload["items"]):
@@ -412,7 +341,6 @@ def reconcile(
 
     data = InvoiceData.model_validate(chosen_payload)
     return ReconciliationResult(data, sources, conflicts, accepted, rejected), details_patch
-
 
 def _conflict(
     name: str,
@@ -436,21 +364,8 @@ def _conflict(
         "reason": reason,
     }
 
-
-# ---------------------------------------------------------------------------
-# Pipeline orchestration
-# ---------------------------------------------------------------------------
-
 class HybridPipeline:
-    """Upload → preprocess → PaddleOCR → Spatial KIE → validation → quality
-    gate → (local VLM fallback) → reconciliation → re-validation.
-
-    Composition, not inheritance: the heuristic pipeline is reused untouched
-    for steps 1–5 (which keeps OCR/KIE behavior identical to OCR+KIE mode),
-    then a quality gate decides whether the VLM runs at all. When the gate
-    passes, the reconciled draft replaces only the fields the rules allow and
-    validation runs again on the merged invoice.
-    """
+    """OCR + KIE trước, tự chạy VLM cục bộ khi chất lượng chưa đạt rồi hợp nhất."""
 
     strategy = "hybrid-paddleocr-kie-vlm"
 
@@ -461,8 +376,8 @@ class HybridPipeline:
         critical_fields: tuple[str, ...] | None = None,
         min_kie_confidence: float | None = None,
     ):
-        from ..config import get_settings  # local import keeps module import cheap
-        from .pipeline import HeuristicPipeline  # noqa: F401 — used in default
+        from ..config import get_settings
+        from .pipeline import HeuristicPipeline  # noqa: F401
         from .vlm_extractor import VLMExtractor as _VLMExtractor
 
         settings = get_settings()
@@ -497,7 +412,6 @@ class HybridPipeline:
         settings = self._settings
         base_response = self.base.run(image_path, options=options, source_name=source_name)
         timings = dict(base_response.timings or {})
-        warnings = list(base_response.warnings or [])
         details = {key: dict(value) for key, value in (base_response.field_details or {}).items()}
         invoice = base_response.invoice
         sources: dict[str, str] = {name: "kie" for name in details}
@@ -505,6 +419,14 @@ class HybridPipeline:
         fallback_reasons: list[str] = []
         vlm_triggered = False
         vlm_note: dict[str, Any] | None = None
+
+        # Cảnh báo validation của lần chạy base sẽ bị tính lại sau khi hợp nhất
+        # VLM, nên ở đây chỉ giữ lại cảnh báo preprocess/OCR từ base_response.
+        stale_validation = validate_invoice(
+            invoice, base_response.confidence, settings.review_confidence_threshold
+        ).warnings
+        base_warnings = [w for w in (base_response.warnings or []) if w not in set(stale_validation)]
+        hybrid_notes: list[str] = []
 
         assessment = assess_quality(
             invoice,
@@ -523,16 +445,16 @@ class HybridPipeline:
                 "model": (self._settings.vlm_local_model if self.vlm.provider == "local" else self.vlm.model),
             }
             if not available:
-                warnings.append(
+                hybrid_notes.append(
                     "Hybrid: cần VLM dự phòng nhưng chưa khả dụng"
                     + (f" ({reason})" if reason else "")
-                    + " — giữ kết quả OCR+KIE."
+                    + ", giữ kết quả OCR+KIE."
                 )
                 vlm_note["skipped_reason"] = reason or "not configured"
             else:
                 aligned_path = self._aligned_artifact(base_response.aligned_image_url)
                 if aligned_path is None:
-                    warnings.append("Hybrid: không tìm thấy ảnh đã căn chỉnh để chạy VLM — giữ OCR+KIE.")
+                    hybrid_notes.append("Hybrid: không tìm thấy ảnh đã căn chỉnh để chạy VLM, giữ OCR+KIE.")
                 else:
                     vlm_triggered = True
                     import time as _time
@@ -551,12 +473,12 @@ class HybridPipeline:
                         for name in result.vlm_accepted:
                             sources[name] = "vlm"
                         for item in result.vlm_rejected:
-                            warnings.append(f"Hybrid: bỏ qua giá trị VLM cho “{item['field']}” — {item['reason']}.")
-                    except Exception as exc:  # VLM failure must degrade, not crash
+                            hybrid_notes.append(f"Hybrid: bỏ qua giá trị VLM cho “{item['field']}”: {item['reason']}.")
+                    except Exception as exc:
                         timings["vlm_ms"] = round((_time.perf_counter() - step) * 1000, 1)
                         vlm_triggered = False
                         vlm_error = str(exc)
-                        warnings.append(f"Hybrid: VLM dự phòng lỗi ({exc}) — giữ kết quả OCR+KIE.")
+                        hybrid_notes.append(f"Hybrid: VLM dự phòng lỗi ({exc}), giữ kết quả OCR+KIE.")
                     vlm_note["triggered"] = vlm_triggered
                     vlm_note["error"] = vlm_error
                     vlm_note.update(self._vlm_stats())
@@ -565,24 +487,22 @@ class HybridPipeline:
             invoice, base_response.confidence, settings.review_confidence_threshold
         )
         status = validation.status
-        warning_messages = list(warnings)
+        warning_messages = base_warnings + hybrid_notes + list(validation.warnings)
         for conflict in conflicts:
             if conflict.get("resolved"):
                 warning_messages.append(
-                    f"Hybrid · bất đồng (đã xử lý): {conflict['field']} — KIE “{conflict['kie_value']}” vs "
+                    f"Hybrid: bất đồng đã xử lý ở {conflict['field']}, KIE “{conflict['kie_value']}” vs "
                     f"VLM “{conflict['vlm_value']}”; giữ {conflict['chosen_source'].upper()} theo quy tắc."
                 )
             else:
                 warning_messages.append(
-                    f"Hybrid · xung đột cần soát: {conflict['field']} — KIE “{conflict['kie_value']}” vs "
+                    f"Hybrid: xung đột cần soát ở {conflict['field']}, KIE “{conflict['kie_value']}” vs "
                     f"VLM “{conflict['vlm_value']}”; tạm dùng {conflict['chosen_source'].upper()}."
                 )
         if any(not conflict.get("resolved") for conflict in conflicts):
             status = "NEEDS_REVIEW"
         if vlm_triggered and assessment.triggers:
-            warning_messages.append(
-                "Hybrid: VLM dự phòng đã chạy vì " + "; ".join(assessment.describe().split("; ")) + "."
-            )
+            warning_messages.append("Hybrid: VLM dự phòng đã chạy vì " + assessment.describe() + ".")
 
         engine_info = dict(base_response.engine or {})
         engine_info["vlm"] = {
@@ -607,8 +527,6 @@ class HybridPipeline:
             }
         )
 
-    # ------------------------------------------------------------------ helpers
-
     def _vlm_available(self) -> tuple[bool, str]:
         delegate = getattr(self.vlm, "fallback_available", None)
         if callable(delegate):
@@ -622,7 +540,6 @@ class HybridPipeline:
         return self._vlm_stats().get("device")
 
     def _vlm_stats(self) -> dict[str, Any]:
-        """Runtime stats of the local worker (device, VRAM peak, tokens...)."""
         if (self.vlm.provider or "").lower() != "local":
             return {}
         local = getattr(self.vlm, "_local", None)
@@ -638,7 +555,6 @@ class HybridPipeline:
             for key in ("device", "last_vram_peak_mb", "last_visual_tokens", "last_ms", "loaded")
             if info.get(key) is not None
         }
-        return False, f"provider {provider!r} không hỗ trợ fallback"
 
     def _aligned_artifact(self, url: str | None):
         from pathlib import Path
@@ -660,4 +576,3 @@ class HybridPipeline:
         if not isinstance(evidence, dict):
             return {}
         return {str(key): str(value) for key, value in evidence.items() if value}
-

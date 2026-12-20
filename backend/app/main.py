@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from .api.routes import router
 from .config import get_settings
 from .database import initialize_database
-from .models import Invoice, InvoiceItem  # noqa: F401 - register ORM tables
+from .models import Invoice, InvoiceItem  # noqa: F401
 
 settings = get_settings()
 initialize_database()
@@ -33,7 +33,6 @@ if settings.processed_dir.exists():
 if settings.frontend_dir.exists():
     app.mount("/static", StaticFiles(directory=settings.frontend_dir), name="static")
 
-
 @app.get("/health", tags=["system"])
 def health() -> dict[str, str | bool]:
     return {
@@ -42,7 +41,6 @@ def health() -> dict[str, str | bool]:
         "paddle_enabled": settings.use_paddle,
         "vietocr_enabled": settings.use_vietocr,
     }
-
 
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:

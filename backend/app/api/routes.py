@@ -44,7 +44,6 @@ from ..schemas import (
 router = APIRouter()
 settings = get_settings()
 
-
 def _safe_filename(filename: str | None) -> tuple[str, str]:
     original = Path(filename or "invoice.jpg").name
     stem = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(original).stem).strip("._") or "invoice"
@@ -55,7 +54,6 @@ def _safe_filename(filename: str | None) -> tuple[str, str]:
         suffix = ".jpg"
     return original[:255], f"{stem[:80]}{suffix}"
 
-
 def _parse_options(raw: str | None) -> PreprocessOptions:
     if not raw:
         return PreprocessOptions()
@@ -63,7 +61,6 @@ def _parse_options(raw: str | None) -> PreprocessOptions:
         return PreprocessOptions.model_validate(json.loads(raw))
     except (json.JSONDecodeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=f"preprocess_options không hợp lệ: {exc}") from exc
-
 
 async def _read_limited(file: UploadFile) -> bytes:
     chunks: list[bytes] = []
@@ -82,7 +79,6 @@ async def _read_limited(file: UploadFile) -> bytes:
             )
     return b"".join(chunks)
 
-
 def _validate_upload_size(raw: bytes) -> None:
     if not raw:
         raise HTTPException(status_code=422, detail="File upload rỗng.")
@@ -92,8 +88,6 @@ def _validate_upload_size(raw: bytes) -> None:
             detail=f"File vượt giới hạn {settings.max_upload_bytes / 1_000_000:.1f} MB.",
         )
 
-
-
 def _save_upload(raw: bytes, filename: str | None, ocr_text: str | None = None) -> tuple[Path, str]:
     original_filename, safe_name = _safe_filename(filename)
     target = settings.upload_dir / f"{uuid4().hex}_{safe_name}"
@@ -102,14 +96,11 @@ def _save_upload(raw: bytes, filename: str | None, ocr_text: str | None = None) 
         target.with_suffix(".txt").write_text(ocr_text.strip() + "\n", encoding="utf-8")
     return target, original_filename
 
-
 def _file_sha256(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
-
 def _validation_dicts(issues: list[ValidationIssue]) -> list[dict]:
     return [issue.model_dump(mode="json") for issue in issues]
-
 
 def _payload_presence(payload: InvoiceCreate | InvoiceUpdate) -> dict[str, bool]:
     fields = ("timestamp", "seller", "invoice_id", "subtotal", "tax", "discount", "total_cost")
@@ -119,7 +110,6 @@ def _payload_presence(payload: InvoiceCreate | InvoiceUpdate) -> dict[str, bool]
         for field in fields
     }
 
-
 def _item_presence(item: LineItem) -> dict[str, bool]:
     explicit = dict(item.field_presence or {})
     return {
@@ -127,9 +117,7 @@ def _item_presence(item: LineItem) -> dict[str, bool]:
         for field in ("quantity", "unit_price", "amount")
     }
 
-
 def _validation_invoice(row: Invoice) -> InvoiceData:
-    """Build the same validation input for extracted and manually edited data."""
     from ..schemas.invoice import InvoiceData
 
     return InvoiceData(
@@ -167,7 +155,6 @@ def _validation_invoice(row: Invoice) -> InvoiceData:
         ],
     )
 
-
 def _find_duplicates(db: Session, *, file_hash: str | None, invoice_id: str | None, seller: str | None,
                      timestamp: datetime | None, total_cost: float | None, exclude_id: int | None = None) -> list[dict]:
     from ..idp_engine.postprocessor import normalize_text
@@ -193,7 +180,6 @@ def _find_duplicates(db: Session, *, file_hash: str | None, invoice_id: str | No
                 matches.append({"row": row, "reason": "Trùng nhà bán, ngày và tổng tiền"})
     return matches
 
-
 def _duplicate_out(match: dict) -> DuplicateMatch:
     row = match["row"]
     return DuplicateMatch(
@@ -205,6 +191,7 @@ def _duplicate_out(match: dict) -> DuplicateMatch:
         status=row.status,
         created_at=row.created_at,
     )
+
 def _revalidate_row(row: Invoice, *, override: bool | None = None, override_reason: str | None = None, reset_status: bool = True):
     result = validate_invoice(_validation_invoice(row), float(row.confidence or 0.0), settings.review_confidence_threshold)
     row.validation_issues = _validation_dicts(result.issues)
@@ -217,8 +204,8 @@ def _revalidate_row(row: Invoice, *, override: bool | None = None, override_reas
         row.status = "NEEDS_REVIEW"
         row.reviewed_at = None
     return result
+
 def _prediction_snapshot(payload: InvoiceCreate) -> dict:
-    """Return an immutable, JSON-safe copy of the AI draft."""
     if payload.original_prediction:
         return payload.original_prediction
     return {
@@ -226,9 +213,7 @@ def _prediction_snapshot(payload: InvoiceCreate) -> dict:
         "data": payload.model_dump(mode="json", exclude={"original_prediction"}),
     }
 
-
 def _invoice_snapshot(row: Invoice) -> dict:
-    """Serialize editable invoice values for correction-history diffs."""
     values = {
         key: getattr(row, key)
         for key in (
@@ -251,12 +236,10 @@ def _invoice_snapshot(row: Invoice) -> dict:
     ]
     return values
 
-
 def _append_history(row: Invoice, event: dict) -> None:
     history = list(row.correction_history or [])
     history.append({"timestamp": datetime.now(timezone.utc).isoformat(), **event})
     row.correction_history = history
-
 
 def _to_out(row: Invoice) -> InvoiceOut:
     return InvoiceOut(
@@ -316,7 +299,6 @@ def _to_out(row: Invoice) -> InvoiceOut:
         updated_at=row.updated_at,
     )
 
-
 @lru_cache(maxsize=4)
 def _get_pipeline(mode: str) -> IDPPipeline:
     if mode == "vlm":
@@ -325,15 +307,13 @@ def _get_pipeline(mode: str) -> IDPPipeline:
         return HybridPipeline()
     return HeuristicPipeline()
 
-
 def _pipeline_for(mode: str | None) -> IDPPipeline:
     selected = (mode or settings.pipeline_mode).lower()
-    if selected == "ocr_kie":  # explicit alias of the default OCR+KIE mode
+    if selected == "ocr_kie":
         selected = "heuristic"
     if selected not in {"heuristic", "vlm", "hybrid"}:
         raise HTTPException(status_code=400, detail="mode phải là heuristic (ocr_kie), vlm hoặc hybrid.")
     return _get_pipeline(selected)
-
 
 @router.post("/preprocess/preview", response_model=PreviewResponse)
 async def preprocess_preview(
@@ -360,7 +340,6 @@ async def preprocess_preview(
         binary=result.encode_preview("binary"),
         metadata=result.metadata,
     )
-
 
 @router.post("/extract", response_model=ExtractionResponse)
 async def extract(
@@ -395,7 +374,7 @@ async def extract(
         target.unlink(missing_ok=True)
         target.with_suffix(".txt").unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=f"Extraction failed: {exc}") from exc
-    except Exception as exc:  # unexpected engine/image errors: 500 + cleanup
+    except Exception as exc:
         target.unlink(missing_ok=True)
         target.with_suffix(".txt").unlink(missing_ok=True)
         raise HTTPException(status_code=500, detail=f"Lỗi xử lý không mong muốn: {exc}") from exc
@@ -418,7 +397,6 @@ async def extract(
         }
     )
 
-
 @router.get("/uploads/{filename}")
 def uploaded_image(filename: str):
     candidate = (settings.upload_dir / Path(filename).name).resolve()
@@ -431,15 +409,7 @@ def uploaded_image(filename: str):
         raise HTTPException(status_code=404, detail="File không tồn tại.")
     return FileResponse(candidate)
 
-
 def _ocr_status_without_warmup() -> tuple[dict, str | None]:
-    """Describe OCR readiness without constructing a model or loading weights.
-
-    The status endpoint is called by the browser as soon as the page opens.
-    Constructing ``HeuristicPipeline`` here would initialize PaddleOCR and make
-    a missing optional dependency look like an HTTP 500. Actual model loading
-    remains lazy and is still performed by the extraction pipeline.
-    """
     if not settings.use_paddle:
         return {
             "backend": "sidecar",
@@ -468,10 +438,8 @@ def _ocr_status_without_warmup() -> tuple[dict, str | None]:
         return engine, f"Thiếu dependency OCR tùy chọn: {', '.join(missing)}"
     return engine, "Model PaddleOCR sẽ được khởi tạo ở lần extract đầu tiên."
 
-
 @router.get("/ocr/status")
 def ocr_status() -> dict:
-    """Report OCR/VLM readiness without forcing model warm-up."""
     engine, warning = _ocr_status_without_warmup()
     vlm_available, vlm_reason = _hybrid_vlm_readiness()
     return {
@@ -486,11 +454,9 @@ def ocr_status() -> dict:
         "vlm_unavailable_reason": vlm_reason,
     }
 
-
 def _hybrid_vlm_readiness() -> tuple[bool, str | None]:
-    """Cheap hybrid-fallback probe: config + deps + model cache, no warm-up."""
     if (settings.vlm_provider or "mock").lower() == "mock":
-        return False, "IDP_VLM_PROVIDER=mock — đặt 'local' để bật VLM cục bộ"
+        return False, "IDP_VLM_PROVIDER=mock, đặt 'local' để bật VLM cục bộ"
     from ..idp_engine.vlm_extractor import VLMExtractor
 
     extractor = VLMExtractor(
@@ -500,7 +466,6 @@ def _hybrid_vlm_readiness() -> tuple[bool, str | None]:
     )
     ok, reason = extractor.fallback_available()
     return ok, reason
-
 
 @router.get("/invoices", response_model=list[InvoiceOut])
 def list_invoices(
@@ -515,14 +480,12 @@ def list_invoices(
         query = query.filter((Invoice.seller.ilike(pattern)) | (Invoice.invoice_id.ilike(pattern)))
     return [_to_out(row) for row in query.offset(skip).limit(limit).all()]
 
-
 @router.get("/invoices/{invoice_pk}", response_model=InvoiceOut)
 def get_invoice(invoice_pk: int, db: Session = Depends(get_db)):
     row = db.query(Invoice).options(selectinload(Invoice.items)).filter(Invoice.id == invoice_pk).first()
     if row is None:
         raise HTTPException(status_code=404, detail="Invoice not found")
     return _to_out(row)
-
 
 @router.post("/invoices", response_model=InvoiceOut, status_code=201)
 def create_invoice(payload: InvoiceCreate, db: Session = Depends(get_db)):
@@ -591,7 +554,6 @@ def create_invoice(payload: InvoiceCreate, db: Session = Depends(get_db)):
         raise
     db.refresh(row)
     return _to_out(row)
-
 
 @router.put("/invoices/{invoice_pk}", response_model=InvoiceOut)
 def update_invoice(invoice_pk: int, payload: InvoiceUpdate, db: Session = Depends(get_db)):
@@ -666,10 +628,8 @@ def update_invoice(invoice_pk: int, payload: InvoiceUpdate, db: Session = Depend
     db.refresh(row)
     return _to_out(row)
 
-
 @router.post("/invoices/{invoice_pk}/review", response_model=InvoiceOut)
 def review_invoice(invoice_pk: int, payload: ReviewAction, db: Session = Depends(get_db)):
-    """Apply an explicit human review decision and persist an audit event."""
     row = db.query(Invoice).options(selectinload(Invoice.items)).filter(Invoice.id == invoice_pk).first()
     if row is None:
         raise HTTPException(status_code=404, detail="Invoice not found")
@@ -701,7 +661,6 @@ def review_invoice(invoice_pk: int, payload: ReviewAction, db: Session = Depends
     db.refresh(row)
     return _to_out(row)
 
-
 @router.post("/invoices/{invoice_pk}/validate", response_model=InvoiceOut)
 def revalidate_invoice(invoice_pk: int, payload: ValidationRequest, db: Session = Depends(get_db)):
     row = db.query(Invoice).options(selectinload(Invoice.items)).filter(Invoice.id == invoice_pk).first()
@@ -711,7 +670,6 @@ def revalidate_invoice(invoice_pk: int, payload: ValidationRequest, db: Session 
     db.commit()
     db.refresh(row)
     return _to_out(row)
-
 
 @router.get("/invoices/{invoice_pk}/duplicates", response_model=DuplicateResponse)
 def invoice_duplicates(invoice_pk: int, db: Session = Depends(get_db)):
@@ -728,13 +686,13 @@ def invoice_duplicates(invoice_pk: int, db: Session = Depends(get_db)):
         exclude_id=row.id,
     )
     return DuplicateResponse(duplicates=[_duplicate_out(match) for match in matches])
+
 @router.get("/invoices/{invoice_pk}/review-history")
 def invoice_review_history(invoice_pk: int, db: Session = Depends(get_db)):
     row = db.get(Invoice, invoice_pk)
     if row is None:
         raise HTTPException(status_code=404, detail="Invoice not found")
     return row.correction_history or []
-
 
 @router.delete("/invoices/{invoice_pk}", status_code=204)
 def delete_invoice(invoice_pk: int, db: Session = Depends(get_db)):
@@ -743,7 +701,6 @@ def delete_invoice(invoice_pk: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Invoice not found")
     db.delete(row)
     db.commit()
-
 
 @router.get("/stats", response_model=StatsResponse)
 def stats(
@@ -786,12 +743,10 @@ def stats(
         by_month=sorted(by_month.values(), key=lambda value: str(value["month"])),
     )
 
-
 def _spreadsheet_safe(value):
     if isinstance(value, str) and value.lstrip(" \t\r\n")[:1] in {"=", "+", "-", "@"}:
         return f"'{value}"
     return value
-
 
 @router.get("/export")
 def export_invoices(

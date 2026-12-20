@@ -1,19 +1,6 @@
-"""Run the full IDP pipeline over an image folder and score it against JSONL truth.
+"""Chạy pipeline IDP thật trên thư mục ảnh và chấm điểm theo JSONL ground truth.
 
-This is the project-report evaluation entry point: it executes the real
-preprocess -> OCR -> KIE -> validate chain (not stored predictions), writes
-per-sample predictions to JSONL, and then measures CER/WER and entity
-precision/recall/F1 with ``evaluation.evaluate_metrics``.
-
-Ground-truth format (one JSON object per line):
-
-    {"image": "data/uploads/receipt.webp",
-     "reference": {"text": "...", "entities": {"SELLER": "...", "TOTAL_COST": 12000000}}}
-
-Usage:
-
-    python scripts/evaluate_pipeline.py evaluation/fixtures/invoice_ground_truth.jsonl
-    python scripts/evaluate_pipeline.py truth.jsonl --mode vlm --out evaluation/predictions.jsonl
+Đo CER/WER và entity P/R/F1 bằng evaluation.evaluate_metrics, ghi dự đoán ra JSONL.
 """
 
 from __future__ import annotations
@@ -50,7 +37,6 @@ ENTITY_KEYS = {
     "TOTAL_COST": "total_cost",
 }
 
-
 def prediction_entities(invoice, reference_entities: dict[str, Any] | None = None) -> dict[str, Any]:
     entities: dict[str, Any] = {}
     for entity_key, field in ENTITY_KEYS.items():
@@ -58,8 +44,6 @@ def prediction_entities(invoice, reference_entities: dict[str, Any] | None = Non
         if value in (None, "", 0, 0.0):
             continue
         entities[entity_key] = value.date().isoformat() if isinstance(value, datetime) else value
-    # Line-item metrics are only comparable when the ground truth defines
-    # them — otherwise they would silently score against nothing.
     reference_entities = reference_entities or {}
     if "ITEMS_COUNT" in reference_entities:
         entities["ITEMS_COUNT"] = len(invoice.items or [])
@@ -68,7 +52,6 @@ def prediction_entities(invoice, reference_entities: dict[str, Any] | None = Non
         if total:
             entities["ITEMS_TOTAL"] = total
     return entities
-
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="IDP end-to-end evaluation on real images.")
@@ -110,7 +93,6 @@ def main() -> int:
             image_value = row.get("image")
             reference = row.get("reference", {})
             if not image_value:
-                # A row without an image is a stored-prediction row; keep it as-is.
                 scored.append(row)
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
                 continue
@@ -181,7 +163,6 @@ def main() -> int:
         print(f"VLM fallback rate: {vlm_runs}/{hybrid_runs} = {vlm_runs / hybrid_runs:.2%}")
     print(f"predictions: {out_path}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

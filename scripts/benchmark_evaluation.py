@@ -1,4 +1,4 @@
-"""Run the P7 benchmark and write a JSON result consumed by the dashboard."""
+"""Chạy benchmark và ghi kết quả JSON cho dashboard."""
 from __future__ import annotations
 
 import argparse
@@ -11,9 +11,8 @@ if str(ROOT) not in sys.path:
 
 from evaluation.benchmark_runner import run_benchmark, write_json
 
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Chạy benchmark P7 có split và provenance.")
+    parser = argparse.ArgumentParser(description="Chạy benchmark có split và provenance.")
     parser.add_argument("--manifest", type=Path, default=ROOT / "evaluation" / "benchmark_manifest.json")
     parser.add_argument("--split", choices=["dev", "test", "all"], default="test")
     parser.add_argument("--repeats", type=int, default=3)
@@ -37,7 +36,6 @@ def main() -> int:
             metrics = strategy["metrics"]
             print(f"  field_accuracy={metrics['field_accuracy']:.4f} f1={metrics['f1']:.4f} exact={metrics['exact_match']:.4f}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

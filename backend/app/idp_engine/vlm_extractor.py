@@ -7,14 +7,8 @@ from typing import Any
 
 from ..schemas.invoice import InvoiceData
 
-
 class VLMExtractor:
-    """Structured-output adapters: OpenAI Vision, Gemini, and a LOCAL
-    Qwen2.5-VL (no API key, runs on this machine's GPU).
-
-    The provider boundary is deliberately small so a local adapter or a
-    mocked client can be injected in tests without changing the pipeline.
-    """
+    """Adapter VLM: OpenAI Vision, Gemini và Qwen2.5-VL cục bộ."""
 
     def __init__(
         self,
@@ -27,8 +21,6 @@ class VLMExtractor:
         self.api_key = api_key
         self.model = model
         self.client = client
-        # Local adapter is constructed lazily on first use — building the
-        # object is cheap (no torch import), loading the model is not.
         self._local: Any = None
 
     def extract(self, image_path: str | Path) -> tuple[InvoiceData, list[dict], str]:
@@ -38,7 +30,6 @@ class VLMExtractor:
         if self.provider == "mock":
             return InvoiceData(), [], ""
         if self.provider == "local":
-            # (data, boxes, raw_text) — same tuple shape as the cloud adapters.
             return self._ensure_local().extract(path)
         if not self.api_key:
             raise RuntimeError(f"VLM provider {self.provider!r} cần API key.")
@@ -69,9 +60,8 @@ class VLMExtractor:
         return self._local
 
     def fallback_available(self) -> tuple[bool, str]:
-        """Cheap hybrid-fallback readiness probe (never loads a model)."""
         if self.provider == "mock":
-            return False, "VLM_PROVIDER=mock (demo) — đặt IDP_VLM_PROVIDER=local để bật VLM cục bộ"
+            return False, "VLM_PROVIDER=mock (demo), đặt IDP_VLM_PROVIDER=local để bật VLM cục bộ"
         if self.provider == "local":
             from ..config import get_settings
 
@@ -83,7 +73,7 @@ class VLMExtractor:
             if not ok:
                 return False, note
             if not adapter.model_cached():
-                return False, f"model chưa có trong cache — chạy: huggingface-cli download {adapter.model_id}"
+                return False, f"model chưa có trong cache, chạy: huggingface-cli download {adapter.model_id}"
             return True, note
         if self.provider in {"openai", "gemini", "google"}:
             return (True, "") if self.api_key else (False, "thiếu API key")
@@ -122,8 +112,6 @@ class VLMExtractor:
         return response.choices[0].message.content or "{}"
 
     def _extract_gemini(self, path: Path) -> str | dict[str, Any]:
-        # REST keeps the base install light and avoids coupling to one rapidly
-        # changing Google SDK namespace.
         try:
             import httpx
         except ImportError as exc:
@@ -172,9 +160,7 @@ class VLMExtractor:
                 raise ValueError("VLM output không phải JSON hợp lệ.") from exc
         return InvoiceData.model_validate(payload)
 
-
 def _openai_schema() -> dict[str, Any]:
-    """A flat strict schema compatible with OpenAI structured outputs."""
     number = {"type": "number"}
     nullable_string = {"anyOf": [{"type": "string"}, {"type": "null"}]}
     nullable_box = {
@@ -219,9 +205,7 @@ def _openai_schema() -> dict[str, Any]:
         ],
     }
 
-
 def _gemini_schema() -> dict[str, Any]:
-    """Gemini REST Schema form, kept separate from OpenAI's JSON Schema form."""
     def nullable(kind: str) -> dict[str, Any]:
         return {"type": kind, "nullable": True}
 
@@ -254,7 +238,6 @@ def _gemini_schema() -> dict[str, Any]:
             "discount", "total_cost", "items",
         ],
     }
-
 
 def _mime_type(path: Path) -> str:
     suffix = path.suffix.lower()
