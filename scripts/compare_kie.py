@@ -47,7 +47,7 @@ def items_tuple(items: list[LineItem | dict]) -> list[tuple[str, float, float, f
     return rows
 
 def field_hits(prediction: dict, truth: dict) -> tuple[list[str], list[str]]:
-    """Return (correct_fields, wrong_fields) over all KIE entity fields."""
+    """Trả về (trường đúng, trường sai) trên toàn bộ trường entity KIE."""
     correct: list[str] = []
     wrong: list[str] = []
     for name in TEXT_FIELDS:

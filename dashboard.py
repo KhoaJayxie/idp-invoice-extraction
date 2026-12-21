@@ -11,14 +11,13 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(
     page_title="Benchmark rút trích hóa đơn",
-    page_icon=":material/analytics:",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 @st.cache_data(show_spinner=False)
 def load_json(path_string: str) -> dict[str, Any]:
-    """Load one benchmark result, keeping file IO out of widget reruns."""
+    """Đọc một file kết quả benchmark, tách IO file khỏi vòng rerun của widget."""
     return json.loads(Path(path_string).read_text(encoding="utf-8"))
 
 def discover_results() -> list[Path]:
@@ -121,7 +120,7 @@ results = discover_results()
 with st.sidebar:
     st.header("Bộ lọc benchmark")
     if not results:
-        st.warning("Chưa có kết quả benchmark.", icon=":material/info:")
+        st.warning("Chưa có kết quả benchmark.")
         st.stop()
     chosen_path = st.selectbox(
         "Kết quả",
@@ -148,7 +147,7 @@ st.title("Bảng kết quả benchmark")
 st.caption("So sánh OCR + KIE, VLM và Hybrid với provenance rõ ràng; không trình bày replay token như một lần OCR mới.")
 
 if not selected:
-    st.info("Chọn ít nhất một chiến lược đã hoàn tất ở thanh bên.", icon=":material/tune:")
+    st.info("Chọn ít nhất một chiến lược đã hoàn tất ở thanh bên.")
     st.stop()
 
 metrics_df = metric_frame(result, selected)
@@ -253,13 +252,12 @@ with st.expander("Provenance và giới hạn benchmark", expanded=False):
     )
     for name, data in result.get("strategies", {}).items():
         if data.get("status") == "unavailable":
-            st.warning(f"{strategy_label(name)}: {data.get('reason', 'Không có lý do.')}", icon=":material/block:")
+            st.warning(f"{strategy_label(name)}: {data.get('reason', 'Không có lý do.')}")
 
 st.download_button(
     "Tải JSON benchmark",
     data=chosen_path.read_bytes(),
     file_name=chosen_path.name,
     mime="application/json",
-    icon=":material/download:",
     width="content",
 )

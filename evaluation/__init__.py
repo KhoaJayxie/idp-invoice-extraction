@@ -1,1 +1,1 @@
-"""Offline evaluation utilities for OCR/KIE experiments."""
+"""Tiện ích đánh giá offline cho thí nghiệm OCR/KIE."""

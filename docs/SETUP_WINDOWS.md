@@ -113,5 +113,5 @@ Kết quả P9 (07/12/2026): UI **30/30 PASS**, backend **76/76 PASS**; xem [P9_
 | `cv2` thiếu hoặc import lỗi | Gỡ `opencv-python-headless`, cài lại `opencv-contrib-python` phù hợp |
 | GPU không khởi tạo | Chạy `nvidia-smi`, kiểm tra driver và CUDA wheel; `auto` sẽ fallback CPU |
 | VLM không sẵn sàng | Kiểm tra path `IDP_VLM_WORKER_PYTHON`, torch/transformers và HF cache |
-| Port bị chiếm | Đổi `--port`, không sửa config production để bật agent API |
+| Port bị chiếm | Đổi `--port`, không sửa config production |
 | Test dùng GPU ngoài ý muốn | Chạy `$env:IDP_USE_PADDLE="false"` trước pytest; fixture cũng pin OCR offline |

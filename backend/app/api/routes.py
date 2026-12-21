@@ -304,7 +304,7 @@ def _get_pipeline(mode: str) -> IDPPipeline:
     if mode == "vlm":
         return VLMPipeline(settings.vlm_provider, settings.openai_api_key or settings.gemini_api_key, settings.vlm_model)
     if mode == "hybrid":
-        return HybridPipeline()
+        return HybridPipeline(base=_get_pipeline("heuristic"))
     return HeuristicPipeline()
 
 def _pipeline_for(mode: str | None) -> IDPPipeline:

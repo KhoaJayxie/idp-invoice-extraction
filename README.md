@@ -36,7 +36,6 @@ idp-invoice-extraction/
 ├── deliverables/p9_test_suite_handoff/  # bộ bàn giao QA P9 (test, log, screenshot, checklist)
 ├── dashboard.py                  # Streamlit dashboard P7
 ├── P9_FINAL_EVALUATION_REPORT.md # báo cáo đánh giá cuối P9
-├── CLAUDE.md                     # tóm tắt ngữ cảnh cho agent/người tiếp nhận
 ├── docs/                         # Kiến trúc, API, setup, demo và test plan
 ├── frontend/{index.html,app.js,styles.css}
 ├── notebooks/train_finetune_guide.ipynb
@@ -163,9 +162,8 @@ P8 đã khóa lại bộ kiểm thử backend, smoke test API/dashboard, xử l�
 - [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md): thiết lập Windows 11, venv OCR và venv VLM.
 - [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md): kịch bản demo từng bước.
 - [docs/P8_TEST_PLAN.md](docs/P8_TEST_PLAN.md): test result và bảng test case tự động/manual tiếng Việt (bản ghi lịch sử P8; P9 đã kế tiếp).
-- [CLAUDE.md](CLAUDE.md): tóm tắt ngữ cảnh dự án cho agent/người tiếp nhận.
 
-Kết quả chạy trong workspace ngày **04/12/2026**: `pytest -q` → **74 passed**; compileall và `git diff --check` pass. Dashboard Streamlit 1.67.0 khởi động qua agent API, render không exception. API offline smoke test đã đi qua extract sidecar → lưu DB → review → duplicate lookup → CSV/XLSX → delete. Workspace này chưa có PaddlePaddle/Playwright/Chromium, do đó không ghi nhận thêm benchmark GPU hoặc screenshot browser mới; số liệu RTX 5060 8GB trong báo cáo vẫn là số liệu lịch sử đã ghi ở P4/P7.
+Kết quả chạy trong workspace ngày **04/12/2026**: `pytest -q` → **74 passed**; compileall và `git diff --check` pass. Dashboard Streamlit 1.67.0 khởi động thành công, render không exception. API offline smoke test đã đi qua extract sidecar → lưu DB → review → duplicate lookup → CSV/XLSX → delete. Workspace này chưa có PaddlePaddle/Playwright/Chromium, do đó không ghi nhận thêm benchmark GPU hoặc screenshot browser mới; số liệu RTX 5060 8GB trong báo cáo vẫn là số liệu lịch sử đã ghi ở P4/P7.
 
 > Ghi chú lịch sử: kết quả trên là của **P8** (04/12/2026). P9 (07/12/2026) sau đó đã bổ sung Paddle/Playwright và nâng lên **76 backend test** + **30 UI test** + live benchmark — xem mục P9 ngay dưới.
 
