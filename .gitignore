@@ -36,3 +36,5 @@ models/*
 Thumbs.db
 
 .venv-vlm/
+
+data/
