@@ -8,6 +8,7 @@ htmlcov/
 
 # Local configuration and generated runtime data
 .env
+CLAUDE.md
 *.db
 *.sqlite3
 data/uploads/*

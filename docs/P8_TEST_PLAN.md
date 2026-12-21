@@ -13,7 +13,7 @@ Ngày kiểm tra: 04/12/2026 trong workspace hiện tại. Các kết quả dư�
 | Whitespace | `git diff --check` | Pass |
 | Evaluation metrics | `python evaluation/evaluate_metrics.py evaluation/fixtures/sample_predictions.jsonl` | 1 sample; CER/WER 0; Entity P/R/F1 và macro F1 = 1.0 trên fixture mẫu |
 | P7 holdout replay | `python scripts/benchmark_evaluation.py --split test --repeats 3 --strategies ocr_kie vlm hybrid` | OCR+KIE 7 mẫu: field accuracy **82.86%**, Entity F1 **79.21%**, exact match **14.29%**; VLM/Hybrid `unavailable` đúng provenance |
-| Dashboard agent API | Streamlit 1.67.0, health + initial snapshot + filter smoke | `ready`, không exception; 5 KPI, strategy/category controls, dataframes/charts render |
+| Dashboard (smoke khởi động) | Streamlit 1.67.0, health + initial snapshot + filter smoke | `ready`, không exception; 5 KPI, strategy/category controls, dataframes/charts render |
 | API offline smoke | extract sidecar → POST invoice → stats → duplicate → review → CSV/XLSX → delete | Pass; extract 200, create 201, review 200, delete 204 |
 | GPU environment | `python scripts/check_gpu_env.py` trong `.venv` workspace | NVIDIA driver thấy RTX 5060 Ti 16GB; **Paddle import failed** trong venv này, nên không kết luận GPU OCR tại đây |
 | Browser DOM/pixel E2E | Playwright/Chromium/Node | Chưa chạy trong workspace vì không có Node/Chromium/Playwright |
@@ -44,8 +44,8 @@ P7 artifacts trước P8 ghi nhận trên máy phát triển RTX 5060 Laptop 8GB
 | AT-12 | OCR alias | Sidecar | Extract `mode=ocr_kie` | Chạy heuristic 2-stage | PASS |
 | AT-13 | KIE regression fixtures | 11 OCR token dumps thật | `pytest test_kie_extractor.py` và benchmark replay | Không regression các layout VN/EN/MYR đã khóa | PASS |
 | AT-14 | Standalone metrics | `sample_predictions.jsonl` | Chạy `evaluate_metrics.py` | CER/WER/entity metrics đúng fixture | PASS |
-| AT-15 | Dashboard initial render | `benchmark_test.json` | Start Streamlit agent API, POST `{}` | `ready`, KPI/charts/tables, không exception | PASS |
-| AT-16 | Dashboard filter | Chọn strategy/category | Agent API widget interaction | Dashboard cập nhật không exception | Chưa hoàn tất: agent API từ chối payload widget state trong phiên thử |
+| AT-15 | Dashboard initial render | `benchmark_test.json` | Khởi động Streamlit headless, POST `{}` | `ready`, KPI/charts/tables, không exception | PASS |
+| AT-16 | Dashboard filter | Chọn strategy/category | Tương tác widget qua API Streamlit | Dashboard cập nhật không exception | Chưa hoàn tất: API Streamlit từ chối payload widget state trong phiên thử |
 
 ## Manual Web/Demo test cases
 

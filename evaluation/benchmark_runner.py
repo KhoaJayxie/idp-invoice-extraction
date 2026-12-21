@@ -120,6 +120,7 @@ def score_records(records: list[dict[str, Any]]) -> dict[str, Any]:
         item_exact_samples += int(item_exact)
         exact_samples += int(exact and item_exact)
         failures += int(record.get("validation_status") not in {None, "VALIDATED"})
+
     def prf(tp: int, fp: int, fn: int) -> dict[str, float]:
         precision = tp / max(1, tp + fp)
         recall = tp / max(1, tp + fn)

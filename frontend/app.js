@@ -62,7 +62,6 @@
     $("api-label").textContent = label;
   }
 
-  // aria-busy trên form là tín hiệu "đang có tác vụ chạy" để công bố và để chờ.
   function setFormBusy(busy) {
     const form = $("invoice-form");
     if (!form) return;

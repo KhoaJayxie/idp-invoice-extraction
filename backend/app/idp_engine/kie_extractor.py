@@ -176,7 +176,7 @@ METHOD_WEIGHTS = {
 
 @dataclass(slots=True)
 class _T:
-    """OCR token with its index in the original boxes list."""
+    """Token OCR kèm chỉ số của nó trong danh sách boxes gốc."""
     idx: int
     tok: OCRToken
 
@@ -1037,7 +1037,7 @@ class KIEExtractor:
         return None
 
     def _extract_labeled_line(self, lines: list[_Line], labels: tuple[str, ...], start: int, end: int) -> tuple[int, int] | None:
-        """First (line_index, seg_index) whose segment carries the label."""
+        """Cặp (line_index, seg_index) đầu tiên có segment mang nhãn."""
         for index in range(start, end):
             for seg_index, seg in enumerate(lines[index].segs):
                 if self._label_score(labels, seg.text) is not None:

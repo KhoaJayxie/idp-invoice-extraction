@@ -49,7 +49,7 @@ def run_extraction(page: Page) -> None:
     page.locator("#box-count").wait_for(timeout=30_000)
 
 def save_and_wait(page: Page) -> str:
-    """Save the current invoice and return the toast text for the new record."""
+    """Lưu hóa đơn hiện tại và trả về text toast của bản ghi mới."""
     toast = page.locator("#toast")
     page.locator("#save-button").click()
     page.wait_for_function("() => (document.getElementById('toast').textContent || '').includes('Đã lưu hóa đơn')", timeout=30_000)
