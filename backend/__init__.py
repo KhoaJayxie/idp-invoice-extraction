@@ -1,1 +1,1 @@
-"""Backend package for the Vietnamese invoice IDP demo."""
+"""Gói backend cho demo IDP hóa đơn tiếng Việt."""

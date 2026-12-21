@@ -116,11 +116,11 @@
     if (!chip) return;
     chip.hidden = false;
     if (status.vlm_available) {
-      const model = (status.vlm_provider === "local" ? (status.vlm_local_model || "").split("/").pop() : status.vlm_provider) || "VLM";
-      chip.textContent = `VLM dự phòng: sẵn sàng (${model})`;
+      const model = ((status.vlm_provider === "local" ? (status.vlm_local_model || "").split("/").pop() : status.vlm_provider) || "VLM").replace(/-Instruct$/, "");
+      chip.textContent = `VLM: sẵn sàng (${model})`;
       chip.title = "Hybrid mode sẽ gọi VLM này khi OCR+KIE thiếu dữ liệu hoặc validation lỗi.";
     } else {
-      chip.textContent = "VLM dự phòng: chưa cấu hình";
+      chip.textContent = "VLM: chưa cấu hình";
       chip.title = status.vlm_unavailable_reason || "Đặt IDP_VLM_PROVIDER=local và tải model để bật.";
     }
   }
@@ -599,7 +599,8 @@
     const expected = subtotal + tax - discount;
     const delta = total - expected;
     const target = $("math-check");
-    target.className = `math-check ${total > 0 && Math.abs(delta) <= Math.max(1, Math.abs(total) * .01) ? "pass" : "fail"}`;
+    const empty = lineSum === 0 && tax === 0 && discount === 0 && total === 0;
+    target.className = empty ? "math-check" : `math-check ${total > 0 && Math.abs(delta) <= Math.max(1, Math.abs(total) * .01) ? "pass" : "fail"}`;
     target.textContent = `Hàng hóa ${money(lineSum)} + thuế ${money(tax)} - giảm ${money(discount)} = ${money(expected)}, tổng nhập ${money(total)}, lệch ${money(delta)}`;
   }
 

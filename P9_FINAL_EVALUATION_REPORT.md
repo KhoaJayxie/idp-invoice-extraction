@@ -305,8 +305,6 @@ deliverables/p9_test_suite_handoff/
 ├── README.md                     # tổng quan bộ bàn giao
 ├── CLI_COMMANDS.md               # câu lệnh chạy lại từng bộ
 ├── MANUAL_TEST_CHECKLIST.md      # checklist test tay + bảng PASS/FAIL cho Khang/Khoa
-├── run_ui_tests.py               # 30 test Playwright (chạy độc lập)
-├── backend_tests/                # bản sao 76 backend test
 ├── pytest_run_final.log          # 76 passed
 ├── ui_test_run_final.log         # 30/30 PASS (JSON)
 ├── ui_test_results.json
@@ -316,3 +314,5 @@ deliverables/p9_test_suite_handoff/
 ├── heldout_manifest.json         # manifest + ground truth + provenance
 └── heldout_receipts/             # 11 ảnh hóa đơn held-out thật
 ```
+
+Bản sao test UI/backend đã được dọn khỏi bộ bàn giao: 30 test Playwright nằm ở `scripts/run_ui_tests.py`, 76 test backend nằm ở `backend/tests/`.

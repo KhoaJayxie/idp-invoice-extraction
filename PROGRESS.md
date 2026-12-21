@@ -45,7 +45,7 @@ Render bằng `scripts/format_benchmark_report.py` → `deliverables/p9_test_sui
 
 ### Artifact bàn giao P9 (`deliverables/p9_test_suite_handoff/`)
 
-`README.md`, `CLI_COMMANDS.md`, `MANUAL_TEST_CHECKLIST.md`, `run_ui_tests.py`, `backend_tests/` (bản sao 76 test), `pytest_run_final.log`, `ui_test_run_final.log`, `ui_test_results.json`, `ui_screenshots/` (6 ảnh), `benchmark_run_final.log`, `benchmark_run_raw.log`, `heldout_manifest.json`, `heldout_receipts/` (11 ảnh).
+`README.md`, `CLI_COMMANDS.md`, `MANUAL_TEST_CHECKLIST.md`, `pytest_run_final.log`, `ui_test_run_final.log`, `ui_test_results.json`, `ui_screenshots/` (6 ảnh), `benchmark_run_final.log`, `benchmark_run_raw.log`, `heldout_manifest.json`, `heldout_receipts/` (11 ảnh). Test UI/backend nằm ở `scripts/run_ui_tests.py` và `backend/tests/`, không còn bản sao trong thư mục bàn giao.
 
 ### Hạn chế còn lại sau P9
 
@@ -60,14 +60,14 @@ Render bằng `scripts/format_benchmark_report.py` → `deliverables/p9_test_sui
 
 ## 0h. Cập nhật 04/12/2026 — P8: Final Testing, Optimization & Documentation
 
-**Trạng thái: HOÀN TẤT P8 trong phạm vi môi trường hiện có.** P8 đã chạy lại full backend suite, compile/static checks, benchmark replay, dashboard agent smoke và API offline smoke; sửa lỗi `/api/ocr/status` bị 500 khi `.env` bật PaddleOCR nhưng venv thiếu package; bổ sung tài liệu kiến trúc/API/setup/demo/test plan. Không giả lập benchmark GPU hoặc browser pixel E2E khi workspace không có PaddlePaddle/Chromium/Playwright.
+**Trạng thái: HOÀN TẤT P8 trong phạm vi môi trường hiện có.** P8 đã chạy lại full backend suite, compile/static checks, benchmark replay, dashboard smoke và API offline smoke; sửa lỗi `/api/ocr/status` bị 500 khi `.env` bật PaddleOCR nhưng venv thiếu package; bổ sung tài liệu kiến trúc/API/setup/demo/test plan. Không giả lập benchmark GPU hoặc browser pixel E2E khi workspace không có PaddlePaddle/Chromium/Playwright.
 
 ### Kết quả kiểm thử thực tế
 
 - `python -m pytest -q` → **74 passed**; sau khi thêm `asyncio_default_fixture_loop_scope = function` đã hết warning cấu hình pytest-asyncio. Cảnh báo còn lại từ FastAPI/Starlette về `httpx` deprecation là dependency upstream.
 - `python -m compileall -q backend evaluation scripts dashboard.py` → pass; `git diff --check` → pass.
 - P7 holdout replay chạy lại với `--split test --repeats 3`: OCR+KIE 7 mẫu, field accuracy **82,86%**, Entity F1 **79,21%**, exact match **14,29%**; VLM/Hybrid `unavailable` đúng provenance vì manifest chỉ có OCR token dumps, không có ảnh gốc đủ cho live visual pipeline.
-- Streamlit **1.67.0** global environment: dashboard start được bằng agent API, snapshot `ready`, không có exception, render 5 KPI, strategy/category controls, dataframe và chart.
+- Streamlit **1.67.0** global environment: dashboard start được bằng API, snapshot `ready`, không có exception, render 5 KPI, strategy/category controls, dataframe và chart.
 - API offline smoke: `/health`, `/api/ocr/status`, extract sidecar ảnh thật, tạo invoice, stats, duplicate endpoint, review REJECTED, CSV/XLSX export và DELETE đều pass.
 - `scripts/check_gpu_env.py` trong `.venv` hiện tại thấy NVIDIA driver nhưng **PaddlePaddle import failed**. Vì vậy không ghi nhận benchmark GPU mới trong P8; các số liệu RTX 5060 8GB trong P4/P7 vẫn được giữ nguyên là số liệu lịch sử đã chạy trước đó.
 - Workspace không có Node/Chromium/Playwright nên chưa chạy screenshot/pixel-level browser E2E. Bảng test manual để người dùng tự kiểm tra nằm ở [docs/P8_TEST_PLAN.md](docs/P8_TEST_PLAN.md).
@@ -348,18 +348,18 @@ Luồng: `Upload → Preprocess → PaddleOCR GPU → Spatial KIE → Validation
 ### Bảng so trước/sau (4 fixture × 14 trường = 56 điểm mô tả trường)
 | Field | bookta | zhenghui | vn_bookstore_1/2 |
 |---|---|---|---|
-| seller | ❌→✅ | ❌→✅ | ❌→✅ |
-| buyer | ✅ | ❌→✅ | ❌→✅ |
-| address | ❌→✅ | ❌→✅ | ✅ |
-| buyer_address | ✅ | ✅ | ❌→✅ |
-| tax_id | ❌→✅ | ❌→✅ | ✅ (null đúng) |
-| invoice_id | ❌→✅ | ❌→✅ | ❌→✅ |
-| currency | ❌→✅ | ❌→✅ | ❌→✅ |
-| subtotal | ❌→✅ (computed) | ✅ | ✅ |
-| tax | ✅ (0) | ❌→✅ 24.69 | ✅ |
-| total_cost | ✅ | ❌→✅ 436.20 | ✅ |
-| timestamp | ✅ | ❌→✅ 08:32:00 | ✅ |
-| items | ❌→✅ (1) | ❌→✅ (6) | ❌→✅ (3) |
+| seller | FAIL→PASS | FAIL→PASS | FAIL→PASS |
+| buyer | PASS | FAIL→PASS | FAIL→PASS |
+| address | FAIL→PASS | FAIL→PASS | PASS |
+| buyer_address | PASS | PASS | FAIL→PASS |
+| tax_id | FAIL→PASS | FAIL→PASS | PASS (null đúng) |
+| invoice_id | FAIL→PASS | FAIL→PASS | FAIL→PASS |
+| currency | FAIL→PASS | FAIL→PASS | FAIL→PASS |
+| subtotal | FAIL→PASS (computed) | PASS | PASS |
+| tax | PASS (0) | FAIL→PASS 24.69 | PASS |
+| total_cost | PASS | FAIL→PASS 436.20 | PASS |
+| timestamp | PASS | FAIL→PASS 08:32:00 | PASS |
+| items | FAIL→PASS (1) | FAIL→PASS (6) | FAIL→PASS (3) |
 
 - **BEFORE 48.2% (27/56) → AFTER 100% (56/56)**. Script tái lập: `python scripts/compare_kie.py`.
 
@@ -422,7 +422,7 @@ Chuỗi kiểm tra môi trường: `python scripts\check_gpu_env.py` → tất c
   - **Lỗi lệch múi giờ khi lưu**: gửi chuỗi datetime-local nguyên vẹn thay vì `toISOString()` (trước đây 14:30 giờ VN bị lưu thành 07:30 UTC).
   - Chip trạng thái engine (`OCR: PaddleOCR · GPU (CUDA) · vi`) qua `/api/ocr/status`; khóa ô "Văn bản OCR demo" khi strict real mode; metrics hiển thị thêm OCR ms / tổng ms / thiết bị.
 - `frontend/styles.css` — **ảnh receipt lớn hơn**: `max-height: min(72vh, 920px)` (trước 64vh/700px), stage/drop-zone min-height 520px, cột trái 1.15fr; **chống overflow**: `flex-wrap` cho image-toolbar/filter-row, `overflow:hidden` cho chart-track, media query 1050/820/560px cập nhật; footer căn giữa cùng 1440px với topbar; style chip engine.
-- Đã **verify bằng browser thật** (Playwright + Chrome headless): upload ảnh thật → Rút trích → canvas trùng pixel với ảnh (left 257=257, width 488.6=488.6), 39 box đè đúng từng chữ trên ảnh, không tràn ngang (scrollWidth=clientWidth=1600), form điền đúng tổng 12.000.000, status "✓ Đã xác nhận", chip "PaddleOCR · GPU (CUDA)".
+- Đã **verify bằng browser thật** (Playwright + Chrome headless): upload ảnh thật → Rút trích → canvas trùng pixel với ảnh (left 257=257, width 488.6=488.6), 39 box đè đúng từng chữ trên ảnh, không tràn ngang (scrollWidth=clientWidth=1600), form điền đúng tổng 12.000.000, status "Đã xác nhận", chip "PaddleOCR · GPU (CUDA)".
 
 ### API/data handling
 - `backend/app/schemas/invoice.py` — bỏ field `aligned_image_url` **khai báo 2 lần** trong `ExtractionResponse`; thêm `timings`, `engine`; `InvoiceUpdate` thêm `field_confidence`.

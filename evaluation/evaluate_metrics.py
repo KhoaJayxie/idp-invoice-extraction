@@ -10,7 +10,7 @@ from typing import Any
 
 try:
     from Levenshtein import distance as _levenshtein_distance
-except ImportError:  # deterministic pure-Python fallback
+except ImportError:  # fallback thuần Python (deterministic) khi thiếu thư viện
     _levenshtein_distance = None
 
 def normalize_text(value: Any) -> str:

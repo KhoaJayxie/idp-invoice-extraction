@@ -33,7 +33,7 @@ idp-invoice-extraction/
 ├── evaluation/benchmark_runner.py
 ├── evaluation/heldout/            # tập held-out P9 (11 hóa đơn thật) + manifest
 ├── scripts/                       # check_gpu_env, benchmark_ocr, run_live_benchmark, run_ui_tests, ...
-├── deliverables/p9_test_suite_handoff/  # bộ bàn giao QA P9 (test, log, screenshot, checklist)
+├── deliverables/p9_test_suite_handoff/  # bộ bàn giao QA P9 (log, screenshot, checklist; test ở scripts/ + backend/tests/)
 ├── dashboard.py                  # Streamlit dashboard P7
 ├── P9_FINAL_EVALUATION_REPORT.md # báo cáo đánh giá cuối P9
 ├── docs/                         # Kiến trúc, API, setup, demo và test plan
