@@ -10,6 +10,9 @@ htmlcov/
 .env
 CLAUDE.md
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.sqlite3
 data/uploads/*
 data/processed/*
@@ -37,5 +40,3 @@ models/*
 Thumbs.db
 
 .venv-vlm/
-
-data/
