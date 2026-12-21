@@ -1,0 +1,535 @@
+{
+  "dataset": "p9_heldout_sroie_vn_v1",
+  "version": "p9-2026-12-07",
+  "description": "Real SROIE receipts + one real Vietnamese receipt, with measured degradation variants covering six groups.",
+  "leakage_policy": "Rows live only under evaluation/heldout and are never used for KIE development. SROIE receipt 000 is a documented regression fixture (sroie_bookta); it is marked group=clean and its score is reported separately as non-independent.",
+  "sources": {
+    "sroie": "https://huggingface.co/datasets/sav7669/sroie_data_set",
+    "vietnamese": "https://huggingface.co/datasets/N9h1ax/Vietnamese_invoices"
+  },
+  "groups": [
+    "clean",
+    "blurred",
+    "skewed",
+    "low-light",
+    "complex-layout",
+    "multilingual"
+  ],
+  "rows": [
+    {
+      "id": "sroie_000",
+      "group": "clean",
+      "note": "BOOK TA retail receipt, crisp flatbed",
+      "provenance": {
+        "dataset": "sav7669/sroie_data_set",
+        "source_index": "000",
+        "source_keys": [
+          "company",
+          "date",
+          "address",
+          "total"
+        ],
+        "reference_text_from": "data/box/000.csv (printed OCR boxes)"
+      },
+      "image": "evaluation/heldout/images/sroie_000.jpg",
+      "image_sha256": "8b85d2c325c68579b53446177602709a8f8faeeec710912f62b6ad369234887c",
+      "degradation": {
+        "applied": "original photo (no degradation)"
+      },
+      "reference_text": "TAN WOON YANN\nBOOK TA .K(TAMAN DAYA) SDN BND\n789417-W\nNO.53 55,57 & 59, JALAN SAGU 18,\nTAMAN DAYA,\n81100 JOHOR BAHRU,\nJOHOR.\nDOCUMENT NO : TD01167104\nDATE:\n25/12/2018 8:13:39 PM\nCASHIER:\nMANIS\nMEMBER:\nCASH BILL\nCODE/DESC\nPRICE\nDISC\nAMOUNT\nQTY\nRM\nRM\n9556939040116\nKF MODELLING CLAY KIDDY FISH\n1 PC\n*\n9.000\n0.00\n9.00\nTOTAL:\n9.00\nROUR DING ADJUSTMENT:\n0.00\nROUND D TOTAL (RM):\n9.00\nCASH\n10.00\nCHANGE\n1.00\nGOODS SOLD ARE NOT RETURNABLE OR\nEXCHANGEABLE\n***\n***\nTHANK YOU\nPLEASE COME AGAIN !",
+      "ground_truth": {
+        "seller": "BOOK TA .K (TAMAN DAYA) SDN BHD",
+        "timestamp": "25/12/2018",
+        "address": "NO.53 55,57 & 59, JALAN SAGU 18, TAMAN DAYA, 81100 JOHOR BAHRU, JOHOR.",
+        "total_cost": 9.0
+      },
+      "scored_fields": [
+        "seller",
+        "timestamp",
+        "address",
+        "total_cost"
+      ],
+      "measured_quality": {
+        "width": 463,
+        "height": 1013,
+        "blur_score": 3533.23,
+        "contrast_std": 42.42,
+        "deskew_angle": 0.0,
+        "document_detected": false
+      },
+      "live_ocr_tokens": 45
+    },
+    {
+      "id": "sroie_001",
+      "group": "clean",
+      "note": "INDAH GIFT & HOME DECO, crisp",
+      "provenance": {
+        "dataset": "sav7669/sroie_data_set",
+        "source_index": "001",
+        "source_keys": [
+          "company",
+          "date",
+          "address",
+          "total"
+        ],
+        "reference_text_from": "data/box/001.csv (printed OCR boxes)"
+      },
+      "image": "evaluation/heldout/images/sroie_001.jpg",
+      "image_sha256": "4e7bb7f427732e769eafc6f6eed5a92eedccf96bc0c711f46466462b98916c73",
+      "degradation": {
+        "applied": "original photo (no degradation)"
+      },
+      "reference_text": "TAN WOON YANN\nINDAH GIFT & HOME DECO\n27,JALAN DEDAP 13,\nTAMAN JOHOR JAYA,\n81100 JOHOR BAHRU,JOHOR.\nTEL:07-3507405\nFAX:07-3558160\nRECEIPT\n19/10/2018 20:49:59 #01\nLOCATION/SP: 05 /0531\nCASHIER: CN\nMB: MO26588\nROOM NO: 01\n050100035279\nDESC/ITEM\nQTY\nPRICE\nAMT(RM)\nST-PRIVILEGE CARD/GD INDAH\n1\n10.00\n88888\n10.00\nGF-TABLE LAMP/STITCH <I>\n55.90\n55.90\n62483\n1\n@DISC\n10.00%\n-5.59\n2\n#TOTAL QTY\nTOTAL AMT................. RM\n60.31\n-0.01\nROUNDING ADJ............\nRM\n60.30\nCASH.................... RM\n70.30\nCHANGE.................. RM\n10.00\nTHANK YOU ! FLEASE COME AOSIN !\nTHANK YOU ! PLEASE COME AGAIN !\nGOODS SOLD ARE NOT RETURNABLE\nGOODS SOLD ARE NOT RETURNABLE\nDEALING IN WHOLESALE AND RETAIL.",
+      "ground_truth": {
+        "seller": "INDAH GIFT & HOME DECO",
+        "timestamp": "19/10/2018",
+        "address": "27, JALAN DEDAP 13, TAMAN JOHOR JAYA, 81100 JOHOR BAHRU, JOHOR.",
+        "total_cost": 60.3
+      },
+      "scored_fields": [
+        "seller",
+        "timestamp",
+        "address",
+        "total_cost"
+      ],
+      "measured_quality": {
+        "width": 439,
+        "height": 1004,
+        "blur_score": 1952.02,
+        "contrast_std": 32.37,
+        "deskew_angle": 0.0,
+        "document_detected": false
+      },
+      "live_ocr_tokens": 44
+    },
+    {
+      "id": "sroie_002",
+      "group": "complex-layout",
+      "note": "MR D.I.Y. long multi-column receipt",
+      "provenance": {
+        "dataset": "sav7669/sroie_data_set",
+        "source_index": "002",
+        "source_keys": [
+          "company",
+          "date",
+          "address",
+          "total"
+        ],
+        "reference_text_from": "data/box/002.csv (printed OCR boxes)"
+      },
+      "image": "evaluation/heldout/images/sroie_002.jpg",
+      "image_sha256": "c5995745cc13c8570fe0914567124d65e29df3ea4dd91713badb9e7217bc2db1",
+      "degradation": {
+        "applied": "original photo (no degradation)"
+      },
+      "reference_text": "TAN WOON YANN\nMR D.T.Y. (JOHOR) SDN BHD\n(CO.REG : 933109-X)\nLOT 1851-A & 1851-B, JALAN KPB 6,\nKAWASAN PERINDUSTRIAN BALAKONG,\n43300 SERI KEMBANGAN, SELANGOR\n(MR DIY TESCO TERBAU)\n-INVOICE-\nCHOPPING BOARD 35.5X25.5CM 803M#\nEZ10HD05 - 24\n8970669\n1\n19.00\nX\n19.00\nAIR PRESSURE SPRAYER SX-575-1 1.5L\nHC03-7 - 15\n9066468\n1\nX\n8.02\n8.02\nWAXCO WINDSHILED CLEANER 120ML\nWA14-3A - 48\n9557031100236\n1\nX\n3.02\n3.02\nBOPP TAPE 48MM*100M CLEAR\nFZ-04 - 36\n6935818350846\n1\nX\n3.88\n3.88\nITEM(S) : 4\nQTY(S) : 4\nTOTAL\nRM 33.92\nROUNDING ADJUSTMENT\n-RM 0.02\nTOTAL ROUNDED\nRM 33.90\nCASH\nRM 50.00\nCHANGE\nRM 16.10\n12-01-19 21:13 SH01 ZK09\nT4 R000027830\nOPERATOR TRAINEE CASHIER\nEXCHANGE ARE ALLOWED WITHIN\n7 DAYS WITH RECEIPT.\nSTRICTLY NO CASH REFUND.",
+      "ground_truth": {
+        "seller": "MR D.I.Y. (JOHOR) SDN BHD",
+        "timestamp": "12-01-19",
+        "address": "LOT 1851-A & 1851-B, JALAN KPB 6, KAWASAN PERINDUSTRIAN BALAKONG, 43300 SERI KEMBANGAN, SELANGOR (MR DIY TESCO TERBAU)",
+        "total_cost": 33.9
+      },
+      "scored_fields": [
+        "seller",
+        "timestamp",
+        "address",
+        "total_cost"
+      ],
+      "measured_quality": {
+        "width": 459,
+        "height": 949,
+        "blur_score": 6882.36,
+        "contrast_std": 51.25,
+        "deskew_angle": 0.0,
+        "document_detected": false
+      },
+      "live_ocr_tokens": 47
+    },
+    {
+      "id": "sroie_006",
+      "group": "complex-layout",
+      "note": "SOON HUAT 8-item machinery receipt",
+      "provenance": {
+        "dataset": "sav7669/sroie_data_set",
+        "source_index": "006",
+        "source_keys": [
+          "company",
+          "date",
+          "address",
+          "total"
+        ],
+        "reference_text_from": "data/box/006.csv (printed OCR boxes)"
+      },
+      "image": "evaluation/heldout/images/sroie_006.jpg",
+      "image_sha256": "37d946848416af4747cecc6563d0b91b2ed39a8d46222b1647d546c59ae43dad",
+      "degradation": {
+        "applied": "original photo (no degradation)"
+      },
+      "reference_text": "TAN CHAY YEE\nSOON HUAT MACHINERY ENTERPRISE\n(JM0352019-K)\nNO.53 JALAN PUTRA 1,\nTAMAN SRIPUTRA,\n81200 JOHOR BAHRU\nJOHOR\nTEL : 07-5547360 / 016-7993391\nFAX : 07-5624059\nSOONHUAT2000@HOTMAIL.COM\nGST ID : 002116837376\nCASH SALES\nDOC NO.\n: CS00004040\nDATE: 11/01/2019\nCASHIER\nTIME: 09:44:00\n: USER\nSALESPERSON :\nREF.:\nQTY\nS/PRICE\nS/PRICE\nAMOUNT\nTAX\nITEM\n80.00\n80.00\n1072\n1\n80.00\nREPAIR ENGINE POWER SPRAYER (1UNIT)\nWORKMANSHIP & SERVICE\n160.00\n160.00\n70549\n1\n160.00\nGIANT 606 OVERFLOW ASSY\n17.00\n1071\n1\n17.00\n17.00\nENGINE OIL\n10.00\n70791\n1\n10.00\n10.00\nGREASE FOR TOOLS 40ML (AKODA)\n70637\n1\n6.00\n6.00\n6.00\nEY20 PLUG CHAMPION\n8.00\n1643\n1\n8.00\n8.00\nSTARTER TALI\n70197\n1\n10.00\n10.00\n10.00\nEY20 STARTER HANDLE\n70561\n2\n18.00\n18.00\n36.00\nHD40 1L COTIN\nTOTAL QTY:\n9\n327.00\nTOTAL SALES :\n327.00\nDISCOUNT :\n0.00\nTOTAL :\n0.00\nROUNDING :\n0.00\nTOTAL SALES :\n327.00\nCASH :\n327.00\nCHANGE :\n0.00\nGOODS SOLD ARE NOT RETURNABLE, THANK YOU.",
+      "ground_truth": {
+        "seller": "SOON HUAT MACHINERY ENTERPRISE",
+        "timestamp": "11/01/2019",
+        "address": "NO.53 JALAN PUTRA 1, TAMAN SRI PUTRA, 81200 JOHOR BAHRU JOHOR",
+        "total_cost": 327.0
+      },
+      "scored_fields": [
+        "seller",
+        "timestamp",
+        "address",
+        "total_cost"
+      ],
+      "measured_quality": {
+        "width": 464,
+        "height": 1172,
+        "blur_score": 4042.43,
+        "contrast_std": 49.18,
+        "deskew_angle": -0.37,
+        "document_detected": false
+      },
+      "live_ocr_tokens": 94
+    },
+    {
+      "id": "sroie_026",
+      "group": "blurred",
+      "note": "TEO HENG soft-focus photo",
+      "provenance": {
+        "dataset": "sav7669/sroie_data_set",
+        "source_index": "026",
+        "source_keys": [
+          "company",
+          "date",
+          "address",
+          "total"
+        ],
+        "reference_text_from": "data/box/026.csv (printed OCR boxes)"
+      },
+      "image": "evaluation/heldout/images/sroie_026.jpg",
+      "image_sha256": "0ad185f0c125933edcf989dd1944991a58b813cc04ebdaf5eed2f50861a4d21d",
+      "degradation": {
+        "applied": "gaussian blur sigma=2.4"
+      },
+      "reference_text": "TEO HENG STATIONERY & BOOKS\n(001451637-M)\nNO. 53, JALAN BESAR, 45600 BATANG BERJUNTAI\nSELANGOR DARUL EHSAN\nTEL : 03-3271 9872\nFAX : 03-3271 9481\nGST NO. : 000689913856\nSIMPLIFIED TAX INVOICE\nCASH\nRECEIPT NO. : CS1802/27714\nDATE : 12/02/2018\nITEM\nQTY\nU/P\nDISC%\nAMOUNT\n(RM)\n9555067700208\n10\n10.57\n0.00\n105.66 *\n- IK YELLOW 70GRAMS\n9557583450025\n1\n17.45\n0.00\n17.45 *\n- PAPYRUS DARK COLOUR PAPER\n4974052801334\n1\n2.70\n0.00\n2.70 *\n- ARTLINE 70\n9557546953990\n1\n0.85\n0.00\n0.85 *\n- FASTER CX5N BALL PEN\n6924238702311\n2\n0.85\n0.00\n1.70 *\n- CBE HANDYCUTTER\n9556655112694\n1\n8.40\n0.00\n8.40 *\n- CBE A4 SIZE 20 POCKETS REFILLABLE NEW\nCLEAR HOLDER\n9557369305006\n2\n3.96\n0.00\n7.92 *\n- EAGLE F4 120 NUMBERING FOOLSCAP\nBOOK\nTOTAL QTY. :\n18\n144.68\nSUB-TOTAL (EX)\n144.68\nTOTAL TAX\n8.68\nROUNDING\n-0.01\nTOTAL\n153.35\nCASH\n153.35\nCHANGE\n0.00\nGST SUMMARY\nAMOUNT\nTAX CODE\n%\nTAX\n(RM)\n(RM)\nSR\n6.00\n144.68\n8.68\nTOTAL :\n144.68\n8.68\nNOTE: (*) INDICATED THE ITEM SOLD HAS BEEN RELATED\nTO GST (GOODS & SERVICES TAX)\nGOODS SOLD ARE NOT RETURNABLE,\nTHANK YOU.",
+      "ground_truth": {
+        "seller": "TED HENG STATIONERY & BOOKS",
+        "timestamp": "12/02/2018",
+        "address": "NO. 53, JALAN BESAR, 45600 BATANG BERJUNTAI SELANGOR DARUL EHSAN",
+        "total_cost": 153.35
+      },
+      "scored_fields": [
+        "seller",
+        "timestamp",
+        "address",
+        "total_cost"
+      ],
+      "measured_quality": {
+        "width": 1654,
+        "height": 2339,
+        "blur_score": 12.29,
+        "contrast_std": 33.33,
+        "deskew_angle": 0.0,
+        "document_detected": false
+      },
+      "live_ocr_tokens": 90
+    },
+    {
+      "id": "sroie_023",
+      "group": "blurred",
+      "note": "TEO HENG motion-blurred photo",
+      "provenance": {
+        "dataset": "sav7669/sroie_data_set",
+        "source_index": "023",
+        "source_keys": [
+          "company",
+          "date",
+          "address",
+          "total"
+        ],
+        "reference_text_from": "data/box/023.csv (printed OCR boxes)"
+      },
+      "image": "evaluation/heldout/images/sroie_023.jpg",
+      "image_sha256": "3d07f2de62bb04bccd3d2f9debc9afbff958cf02f3aff03b939eed53e73a31e7",
+      "degradation": {
+        "applied": "gaussian blur sigma=2.4"
+      },
+      "reference_text": "TEO HENG STATIONERY & BOOKS\n(001451637-M)\nNO. 53, JALAN BESAR, 45600 BATANG BERJUNTAI\nSELANGOR DARUL EHSAN\nTEL : 03-3271 9872\nFAX : 03-3271 9481\nGST NO. : 000689913856\nSIMPLIFIED TAX INVOICE\nCASH\nRECEIPT NO. : CS1801/26821\nDATE : 17/01/2018\nAMOUNT\nITEM\nQTY\nU/P\nDISC%\n(RM)\n9555017370017\n1\n28.00\n7.14\n26.00 *\n- LION FILE 220*307 LAMINATING FILM\n26.00\nTOTAL QTY. :\n1\n26.00\nSUB-TOTAL (EX)\n:\n1.56\nTOTAL TAX\n:\nROUNDING\n-0.01\n:\nTOTAL\n27.55\n:\nCASH\n27.55\n:\nCHANGE\n0.00\n:\nGST SUMMARY\nAMOUNT\nTAX\nTAX CODE\n%\n(RM)\n(RM)\nSR\n6.00\n26.00\n1.56\nTOTAL:\n26.00\n1.56\nNOTE: (*) INDICATED THE ITEM SOLD HAS BEEN RELATED\nTO GST (GOODS & SERVICES TAX)\nGOODS SOLD ARE NOT RETURNABLE,\nTHANK YOU.",
+      "ground_truth": {
+        "seller": "TEO HENG STATIONERY & BOOKS",
+        "timestamp": "17/01/2018",
+        "address": "NO.53, JALAN BESAR, 45600 BATANG BERJUNTAI SELANGOR DARUL EHSAN",
+        "total_cost": 27.55
+      },
+      "scored_fields": [
+        "seller",
+        "timestamp",
+        "address",
+        "total_cost"
+      ],
+      "measured_quality": {
+        "width": 2122,
+        "height": 3000,
+        "blur_score": 11.06,
+        "contrast_std": 30.97,
+        "deskew_angle": 0.0,
+        "document_detected": false
+      },
+      "live_ocr_tokens": 56
+    },
+    {
+      "id": "sroie_005",
+      "group": "skewed",
+      "note": "ABC HO crooked capture",
+      "provenance": {
+        "dataset": "sav7669/sroie_data_set",
+        "source_index": "005",
+        "source_keys": [
+          "company",
+          "date",
+          "address",
+          "total"
+        ],
+        "reference_text_from": "data/box/005.csv (printed OCR boxes)"
+      },
+      "image": "evaluation/heldout/images/sroie_005.jpg",
+      "image_sha256": "5a9fc015c6e7ff61781af5c844e19bcbc6fb7dbb2718e416e84a995f1a51a418",
+      "degradation": {
+        "applied": "rotate 7.11 deg on white canvas"
+      },
+      "reference_text": "TAN CHAY YEE\nABC HO TRADING\nNO.2&4,JALAN HARMONI 3/2,\nTAMAN DESA HARMONI.\n81100 JOHOR BAHRU JOHOR\n07-355 2616\nCASH BILL :\n01-143008\nDATE\n09/01/2019 8:01:11 PM\n:\nCASHIER\n:\n01\nDESCRIPTION\nQTY\nPRICE\nAMOUNT\nRM\nRM\nPLASTIC\n2\n15.50\n31.00\nTOTAL :\n31.00\nTOTAL AMOUNT:\n31.00\nCASH RECEIVED :\n101.00\nCHANGE :\n70.00\n*GOODS SOLD ARE NON-REFUNDABLE*\n***THANK YOU***\n***PLEASE COME AGAIN***",
+      "ground_truth": {
+        "seller": "ABC HO TRADING",
+        "timestamp": "09/01/2019",
+        "address": "NO.2&4, JALAN HARMONI 3/2, TAMAN DESA HARMONI. 81100 JOHOR BAHRU JOHOR",
+        "total_cost": 31.0
+      },
+      "scored_fields": [
+        "seller",
+        "timestamp",
+        "address",
+        "total_cost"
+      ],
+      "measured_quality": {
+        "width": 870,
+        "height": 870,
+        "blur_score": 603.55,
+        "contrast_std": 29.7,
+        "deskew_angle": -7.04,
+        "document_detected": false
+      },
+      "live_ocr_tokens": 32
+    },
+    {
+      "id": "sroie_020",
+      "group": "skewed",
+      "note": "SYL ROASTED angled capture",
+      "provenance": {
+        "dataset": "sav7669/sroie_data_set",
+        "source_index": "020",
+        "source_keys": [
+          "company",
+          "date",
+          "address",
+          "total"
+        ],
+        "reference_text_from": "data/box/020.csv (printed OCR boxes)"
+      },
+      "image": "evaluation/heldout/images/sroie_020.jpg",
+      "image_sha256": "3b3bc81dbfe35ea7cf9397b0db5a67c3edf74d70d8aa74dd470824c40c575f85",
+      "degradation": {
+        "applied": "rotate 6.06 deg on white canvas"
+      },
+      "reference_text": "SYL ROASTED DELIGHTS SDN. BHD.\n1227039\n75, JALAN SS 22/19, DAMANSARA JAYA, 47400 PJ,\nTEL : 03-7731 8169\nGST ID : 002046390272\nDOC NO. :\nSO00022185\nTABLE\nA10\nCASHIER\nUSER\nDATE:\n06/03/2018\nSALESPERSON:\nTIME:\n12:06:00\nDESCRIPTION\nQTY\nPRICE\nAMOUNT\n(T02) BRAISED PORK\n2.0\n7.00\n14.00\nRICE WITH PEANUT\n(\nT PORK -\n1.0\n12.00\n12.00\nSMALL\n(V02) SOUR & SPICY\n1.0\n12.00\n12.00\nMUSTARD\n(B03) JASMINE GREEN\n2.0\n2.30\n4.60\nTEA(HOT)\n(R05) ROAST PORK +\n1.0\n11.90\n11.90\nROAST CHICKEN RICE\nTOTAL QTY:\n51.42\n7\nTOTAL SALES (EXCLUDING GST) :\n51.42\nDISCOUNT :\n0.00\nTOTAL GST :\n3.08\nROUNDING :\n0.00\nTOTAL SALES (INCLUSIVE OF GST)\n54.50",
+      "ground_truth": {
+        "seller": "SYL ROASTED DELIGHTS SDN. BHD.",
+        "timestamp": "06/03/2018",
+        "address": "75. JALAN SS 22/19, DAMANSARA JAYA, 47400 PJ",
+        "total_cost": 54.5
+      },
+      "scored_fields": [
+        "seller",
+        "timestamp",
+        "address",
+        "total_cost"
+      ],
+      "measured_quality": {
+        "width": 1611,
+        "height": 1611,
+        "blur_score": 244.65,
+        "contrast_std": 21.72,
+        "deskew_angle": -8.31,
+        "document_detected": false
+      },
+      "live_ocr_tokens": 61
+    },
+    {
+      "id": "sroie_030",
+      "group": "low-light",
+      "note": "UNIHAKKA dim capture, low contrast",
+      "provenance": {
+        "dataset": "sav7669/sroie_data_set",
+        "source_index": "030",
+        "source_keys": [
+          "company",
+          "date",
+          "address",
+          "total"
+        ],
+        "reference_text_from": "data/box/030.csv (printed OCR boxes)"
+      },
+      "image": "evaluation/heldout/images/sroie_030.jpg",
+      "image_sha256": "4cb32ebaa59198d55636f21572a0d410031669e8973f2cc69bee15716b70451f",
+      "degradation": {
+        "applied": "gamma=1.9, exposure x0.72"
+      },
+      "reference_text": "UNIHAKKA INTERNATIONAL SDN BHD\n05 MAR 2018 18:24\n(867388-U)\n12, JALAN TAMPOI 7/4,KAWASAN PERINDUSTRIAN\nTAMPOI,81200 JOHOR BAHRU,JOHOR\nTAX INVOICE\nINVOICE # : OR18030502160349\nITEM\nQTY\nTOTAL\nSR 100100000060- 4 VEGE\n$5.50\n1\n$5.50\nSR 100100000006- PORK\n$2.70\n1\n$2.70\nTOTAL AMOUNT: $8.20\nGST @6%: $0.46\nNETT TOTAL: $8.20\nPAYMENT MODE\nAMOUNT\nCASH\n$8.20\nCHANGE\n$0.00\nGST SUMMARY\nAMOUNT($)\nTAX($)\nSR = GST @6%\n7.74\n0.46\nGST REG #000656195584\nBAR WANG RICE@PERMAS JAYA\n(PRICE INCLUSIVE OF GST)\nTHANK YOU & COME AGAIN!\nLIKE AND FOLLOW US ON FACEBOOK!\nFACEBOOK.COM/BARWANGRICE",
+      "ground_truth": {
+        "seller": "UNIHAKKA INTERNATIONAL SDN BHD",
+        "timestamp": "05 MAR 2018",
+        "address": "12, JALAN TAMPOI 7/4,KAWASAN PERINDUSTRIAN TAMPOI,81200 JOHOR BAHRU,JOHOR",
+        "total_cost": 8.2
+      },
+      "scored_fields": [
+        "seller",
+        "timestamp",
+        "address",
+        "total_cost"
+      ],
+      "measured_quality": {
+        "width": 1092,
+        "height": 1535,
+        "blur_score": 1596.26,
+        "contrast_std": 23.4,
+        "deskew_angle": -0.46,
+        "document_detected": false
+      },
+      "live_ocr_tokens": 38
+    },
+    {
+      "id": "sroie_035",
+      "group": "low-light",
+      "note": "UNIHAKKA dim capture (distinct photo)",
+      "provenance": {
+        "dataset": "sav7669/sroie_data_set",
+        "source_index": "035",
+        "source_keys": [
+          "company",
+          "date",
+          "address",
+          "total"
+        ],
+        "reference_text_from": "data/box/035.csv (printed OCR boxes)"
+      },
+      "image": "evaluation/heldout/images/sroie_035.jpg",
+      "image_sha256": "7f96f0ecb70a19bbd12e576d001ced88fc9429d903e9e62e4ef8f3571219d901",
+      "degradation": {
+        "applied": "gamma=1.9, exposure x0.72"
+      },
+      "reference_text": "UNIHAKKA INTERNATIONAL SDN BHD\n12 MAR 2018 18:19\n(867388-U)\n12, JALAN TAMPOI 7/4,KAWASAN PERINDUSTRIAN\nTAMPOI,81200 JOHOR BAHRU,JOHOR\nTAX INVOICE\nINVOICE # : OR18031202170432\nITEM\nQTY\nTOTAL\nSR 100100000035- 1 MEAT + 3 VEGE\n$7.10\n$7.10\n1\nSR 100100000015- VEGETABLE\n$1.10\n1\n$1.10\nTOTAL AMOUNT: $8.20\nGST @6%: $0.46\nNETT TOTAL: $8.20\nPAYMENT MODE\nAMOUNT\nCASH\n$8.20\n$0.00\nCHANGE\nGST SUMMARY\nAMOUNT($)\nTAX($)\nSR = GST @6%\n7.74\n0.46\nGST REG #000656195584\nBAR WANG RICE@PERMAS JAYA\n(PRICE INCLUSIVE OF GST)\nTHANK YOU & COME AGAIN!\nLIKE AND FOLLOW US ON FACEBOOK!\nFACEBOOK.COM/BARWANGRICE",
+      "ground_truth": {
+        "seller": "UNIHAKKA INTERNATIONAL SDN BHD",
+        "timestamp": "12 MAR 2018",
+        "address": "12, JALAN TAMPOI 7/4,KAWASAN PERINDUSTRIAN TAMPOI,81200 JOHOR BAHRU,JOHOR",
+        "total_cost": 8.2
+      },
+      "scored_fields": [
+        "seller",
+        "timestamp",
+        "address",
+        "total_cost"
+      ],
+      "measured_quality": {
+        "width": 1104,
+        "height": 1536,
+        "blur_score": 1382.81,
+        "contrast_std": 26.4,
+        "deskew_angle": -0.91,
+        "document_detected": false
+      },
+      "live_ocr_tokens": 40
+    },
+    {
+      "id": "vn_phieunhapkho_1",
+      "group": "multilingual",
+      "note": "Phiếu nhập kho, Công ty Nước ép Ngọc Trang (7 line items)",
+      "provenance": {
+        "dataset": "N9h1ax/Vietnamese_invoices",
+        "split": "test",
+        "source_file": "1-80-_png.jpg",
+        "annotation": "Field names mapped: sohoadon->invoice_id, ngaynhapkho->timestamp, kho->seller, diachikho->address, tong->total_cost."
+      },
+      "image": "evaluation/heldout/images/vn_phieunhapkho_1.jpg",
+      "image_sha256": "3900cf253783d32f7655551c50fe6867beb064cc6052fe4ff8dc253399479f41",
+      "degradation": {
+        "applied": "original photo (no degradation)"
+      },
+      "reference_text": null,
+      "ground_truth": {
+        "invoice_id": "LB142",
+        "seller": "Công ty Nước ép Ngọc Trang",
+        "address": "5 Nguyễn Tất Thành, Phường 12, Quận 4, Thành phố Hồ Chí Minh",
+        "timestamp": "2023-05-01T00:00:00",
+        "total_cost": 34444000.0,
+        "items": [
+          {
+            "name": "Lê hoàng kim",
+            "quantity": 450.0,
+            "unit_price": 25000.0,
+            "amount": 11250000.0
+          },
+          {
+            "name": "Mít Thái",
+            "quantity": 30.0,
+            "unit_price": 30000.0,
+            "amount": 900000.0
+          },
+          {
+            "name": "Nho đỏ Ninh Thuận",
+            "quantity": 300.0,
+            "unit_price": 30000.0,
+            "amount": 9000000.0
+          },
+          {
+            "name": "Chanh dây",
+            "quantity": 540.0,
+            "unit_price": 13000.0,
+            "amount": 7020000.0
+          },
+          {
+            "name": "Thanh long",
+            "quantity": 233.0,
+            "unit_price": 18000.0,
+            "amount": 4194000.0
+          },
+          {
+            "name": "Chanh không hạt",
+            "quantity": 34.0,
+            "unit_price": 40000.0,
+            "amount": 1360000.0
+          },
+          {
+            "name": "Su su",
+            "quantity": 40.0,
+            "unit_price": 18000.0,
+            "amount": 720000.0
+          }
+        ]
+      },
+      "scored_fields": [
+        "invoice_id",
+        "seller",
+        "address",
+        "timestamp",
+        "total_cost"
+      ],
+      "measured_quality": {
+        "width": 640,
+        "height": 640,
+        "blur_score": 10186.35,
+        "contrast_std": 47.03,
+        "deskew_angle": 0.0,
+        "document_detected": false
+      },
+      "live_ocr_tokens": null,
+      "ocr_reference_note": "No printed-text transcription exists for this row; CER/WER excluded for it."
+    }
+  ]
+}

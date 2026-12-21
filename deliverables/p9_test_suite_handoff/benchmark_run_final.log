@@ -1,0 +1,103 @@
+==============================================================================
+P9 LIVE BENCHMARK — OCR+Spatial KIE  vs  VLM-only  vs  Hybrid
+==============================================================================
+Created        : 2026-12-07T14:23:34
+Dataset        : p9_heldout_sroie_vn_v1
+Provenance     : live_gpu_inference (PaddleOCR GPU + local Qwen2.5-VL 4-bit); no replay/mock
+Runtime        : paddle_device=auto ocr=PP-OCRv6 (medium) vlm=Qwen/Qwen2.5-VL-3B-Instruct (local)
+
+------------------------------------------------------------------------------
+OVERALL (live GPU inference, no replay/mock)
+------------------------------------------------------------------------------
+strategy           field_acc   exact     CER     WER    lat_ms  VRAM_MB  vlm_trig
+OCR+Spatial KIE        64.4%    9.1%   0.142   0.163       879        —       n/a
+VLM-only               80.6%   44.4%     n/a     n/a    51,966    2,805    100.0%
+Hybrid                 71.1%   18.2%   0.142   0.163    50,428    2,805     81.8%
+
+------------------------------------------------------------------------------
+PER-FIELD ACCURACY
+------------------------------------------------------------------------------
+field              OCR+Spatial KIE          VLM-only            Hybrid
+seller                       81.8%             88.9%             81.8%
+timestamp                    81.8%             77.8%             81.8%
+address                      27.3%             55.6%             27.3%
+total_cost                   63.6%            100.0%             90.9%
+
+------------------------------------------------------------------------------
+PER-GROUP (six evaluation categories)
+------------------------------------------------------------------------------
+group              n         OCR+Spatial KIE                VLM-only                  Hybrid
+blurred            2       50.0%/       0.0%       87.5%/      50.0%       75.0%/      50.0%
+clean              2       87.5%/      50.0%       87.5%/      50.0%       87.5%/      50.0%
+complex-layout     2       75.0%/       0.0%       50.0%/       0.0%       75.0%/       0.0%
+low-light          2       75.0%/       0.0%      100.0%/     100.0%       75.0%/       0.0%
+multilingual       1       20.0%/       0.0%                       —       20.0%/       0.0%
+skewed             2       62.5%/       0.0%       87.5%/      50.0%       75.0%/       0.0%
+  (mỗi ô: field_accuracy / exact_match)
+
+------------------------------------------------------------------------------
+PER-ROW DETAIL
+------------------------------------------------------------------------------
+[sroie_000] group=clean
+    OCR+Spatial KIE    3/4 exact=False 2379ms  wrong=[address]
+    VLM-only           3/4 exact=False 84067ms  wrong=[seller] vlm_trig=True vram=2511.6
+    Hybrid             3/4 exact=False 67998ms  wrong=[address] vlm_trig=True vram=2511.6
+
+[sroie_001] group=clean
+    OCR+Spatial KIE    4/4 exact=True 879ms  wrong=[all-ok]
+    VLM-only           4/4 exact=True 51966ms  wrong=[all-ok] vlm_trig=True vram=2498.9
+    Hybrid             4/4 exact=True 35174ms  wrong=[all-ok] vlm_trig=True vram=2498.9
+
+[sroie_002] group=complex-layout
+    OCR+Spatial KIE    3/4 exact=False 996ms  wrong=[timestamp]
+    VLM-only           2/4 exact=False 75481ms  wrong=[timestamp,address] vlm_trig=True vram=2486.9
+    Hybrid             3/4 exact=False 82738ms  wrong=[timestamp] vlm_trig=True vram=2486.9
+
+[sroie_006] group=complex-layout
+    OCR+Spatial KIE    3/4 exact=False 1508ms  wrong=[address]
+    VLM-only           2/4 exact=False 94974ms  wrong=[timestamp,address] vlm_trig=True vram=2548.8
+    Hybrid             3/4 exact=False 99130ms  wrong=[address] vlm_trig=True vram=2548.8
+
+[sroie_026] group=blurred
+    OCR+Spatial KIE    1/4 exact=False 3272ms  wrong=[seller,address,total_cost]
+    VLM-only           3/4 exact=False 105480ms  wrong=[address] vlm_trig=True vram=2805.4
+    Hybrid             2/4 exact=False 81671ms  wrong=[seller,address] vlm_trig=True vram=2805.4
+
+[sroie_023] group=blurred
+    OCR+Spatial KIE    3/4 exact=False 1515ms  wrong=[total_cost]
+    VLM-only           4/4 exact=True 20176ms  wrong=[all-ok] vlm_trig=True vram=2805.4
+    Hybrid             4/4 exact=True 20919ms  wrong=[all-ok] vlm_trig=True vram=2805.4
+
+[sroie_005] group=skewed
+    OCR+Spatial KIE    3/4 exact=False 523ms  wrong=[address]
+    VLM-only           3/4 exact=False 17054ms  wrong=[address] vlm_trig=True vram=2654.5
+    Hybrid             3/4 exact=False 17320ms  wrong=[address] vlm_trig=True vram=2654.5
+
+[sroie_020] group=skewed
+    OCR+Spatial KIE    2/4 exact=False 784ms  wrong=[address,total_cost]
+    VLM-only           4/4 exact=True 38283ms  wrong=[all-ok] vlm_trig=True vram=2786.1
+    Hybrid             3/4 exact=False 38278ms  wrong=[address] vlm_trig=True vram=2786.1
+
+[sroie_030] group=low-light
+    OCR+Spatial KIE    3/4 exact=False 552ms  wrong=[address]
+    VLM-only           FAILED: LocalVLMError: ValueError: Local VLM không trả về JSON: '```json\n{\n  "invoice_id": "A030
+    Hybrid             3/4 exact=False 50428ms  wrong=[address] vlm_trig=False vram=2786.1
+
+[sroie_035] group=low-light
+    OCR+Spatial KIE    3/4 exact=False 633ms  wrong=[address]
+    VLM-only           4/4 exact=True 33300ms  wrong=[all-ok] vlm_trig=True vram=2805.4
+    Hybrid             3/4 exact=False 32686ms  wrong=[address] vlm_trig=True vram=2805.4
+
+[vn_phieunhapkho_1] group=multilingual
+    OCR+Spatial KIE    1/5 exact=False 748ms  wrong=[seller,address,timestamp,total_cost]
+    VLM-only           FAILED: LocalVLMError: ValueError: Local VLM JSON lỗi cú pháp: Expecting ',' delimiter: line 59 co
+    Hybrid             1/5 exact=False 57477ms  wrong=[seller,address,timestamp,total_cost] vlm_trig=False vram=2805.4
+
+------------------------------------------------------------------------------
+LIMITATIONS OF THIS RUN
+------------------------------------------------------------------------------
+- held-out: 10 SROIE receipts + 1 Vietnamese receipt; small-N, indicative not decisive.
+- sroie_000 duplicates the sroie_bookta regression fixture (not an independent sample).
+- CER/WER are token-level vs the printed SROIE box transcription (10 rows only).
+- VLM-only has no CER/WER because it emits structured JSON, not a transcription.
+- VRAM peak is the worker's torch.cuda.max_memory_allocated during generate().
