@@ -225,7 +225,7 @@ Luồng: `Upload → Preprocess → PaddleOCR GPU → Spatial KIE → Validation
 - `vlm_extractor.py`: provider `local` mới (openai/gemini giữ nguyên); `fallback_available()` probe rẻ (deps probe chạy trong subprocess, model phải có cache).
 - `routes.py`: mode `hybrid` (+ alias `ocr_kie`), `/api/ocr/status` thêm `vlm_provider/vlm_local_model/vlm_available/vlm_unavailable_reason` (không warm-up).
 - `config.py`: `IDP_VLM_PROVIDER|VLM_LOCAL_MODEL|VLM_WORKER_PYTHON|VLM_MAX_PIXELS(1003520≈1MP)|VLM_MAX_NEW_TOKENS(768)|VLM_KEEP_LOADED|HYBRID_CRITICAL_FIELDS|HYBRID_MIN_KIE_CONFIDENCE`.
-- Frontend: dropdown thêm "Hybrid · VLM dự phòng"; chip "VLM dự phòng: sẵn sàng/chưa cấu hình"; khối provenance (VLM đã chạy vì gì, trường nào từ VLM, KIE↔VLM khớp, xung đột nào cần soát); provenance lưu vào `raw_json` khi lưu hóa đơn + hiển thị lại khi mở lại.
+- Frontend: dropdown thêm "Hybrid · VLM dự phòng"; chip "VLM: sẵn sàng/chưa cấu hình"; khối provenance (VLM đã chạy vì gì, trường nào từ VLM, KIE↔VLM khớp, xung đột nào cần soát); provenance lưu vào `raw_json` khi lưu hóa đơn + hiển thị lại khi mở lại.
 - `evaluate_pipeline.py`: `--mode hybrid` in **VLM fallback rate** + **VRAM peak** (đo trong worker) + ghi `sources/conflicts/fallback_reasons/vlm_triggered` vào predictions; ITEMS_COUNT/ITEMS_TOTAL chỉ so khi GT có.
 - `requirements-vlm.txt` (mới) + hướng dẫn cài venv riêng trong README/RUN_DEMO.
 

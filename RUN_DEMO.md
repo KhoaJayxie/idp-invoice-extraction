@@ -134,7 +134,7 @@ huggingface-cli download Qwen/Qwen2.5-VL-3B-Instruct                         # ~
 deactivate
 ```
 
-Rồi trong `.env` (venv chính **không** cài torch): `IDP_VLM_PROVIDER=local` + `IDP_VLM_WORKER_PYTHON=C:\idp-invoice-extraction\.venv-vlm\Scripts\python.exe`. Kiểm tra nhanh: chip "VLM dự phòng: sẵn sàng" trên UI hoặc `GET /api/ocr/status` → `vlm_available: true`. Adapter **không bao giờ tải model giữa request** — model phải có sẵn trong cache.
+Rồi trong `.env` (venv chính **không** cài torch): `IDP_VLM_PROVIDER=local` + `IDP_VLM_WORKER_PYTHON=C:\idp-invoice-extraction\.venv-vlm\Scripts\python.exe`. Kiểm tra nhanh: chip "VLM: sẵn sàng" trên UI hoặc `GET /api/ocr/status` → `vlm_available: true`. Adapter **không bao giờ tải model giữa request** — model phải có sẵn trong cache.
 
 ### Cách chạy
 
