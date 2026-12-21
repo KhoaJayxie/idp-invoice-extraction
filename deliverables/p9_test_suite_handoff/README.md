@@ -1,8 +1,9 @@
 # P9 Test Suite Handoff — Invoice IDP
 
-Bộ bàn giao QA cho đồ án **Vietnamese Invoice IDP**. Thư mục này chứa toàn bộ
-script test, dữ liệu ground-truth, log chạy thực tế và checklist test tay để
-người nghiệm thu chạy lại và xác nhận độc lập.
+Bộ bàn giao QA cho đồ án **Vietnamese Invoice IDP**. Thư mục này chứa
+dữ liệu ground-truth, log chạy thực tế và checklist test tay để người nghiệm thu
+chạy lại và xác nhận độc lập. Test không còn bản sao ở đây: UI Playwright tại
+`scripts/run_ui_tests.py`, backend pytest tại `backend/tests/`.
 
 > Trạng thái tóm tắt (cập nhật 2026-12-07):
 > **30/30 UI browser tests PASS**, **76/76 backend tests PASS**,
@@ -15,8 +16,6 @@ người nghiệm thu chạy lại và xác nhận độc lập.
 
 | Tệp / thư mục | Mô tả |
 |---|---|
-| `run_ui_tests.py` | 30 test case Playwright (headless Chromium). Tự boot uvicorn + DB tạm, tự tắt server. |
-| `backend_tests/` | Bản sao 76 backend test (`pytest`) để chạy độc lập trong bundle. |
 | `pytest_run_final.log` | Log `pytest -v` thực tế — **76 passed**. |
 | `ui_test_run_final.log` | Log chạy UI thực tế — **passed: 30, failed: 0** (JSON). |
 | `ui_test_results.json` | Kết quả máy đọc được của lần chạy UI cuối. |
