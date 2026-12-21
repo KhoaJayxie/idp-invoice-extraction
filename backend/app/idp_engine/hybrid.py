@@ -217,13 +217,13 @@ def reconcile(
             elif _strong(kie_details.get(name)):
                 keep_kie(name, "kie")
                 conflicts.append(_conflict(name, kie_value, vlm_value, kie_value, "kie", True,
-                                           "KIE đủ tin cậy, giữ KIE"))
+                                           "KIE đủ tin cậy - giữ KIE, ghi nhận bất đồng VLM"))
             else:
                 evidence = vlm_evidence.get(name)
                 if evidence:
                     adopt_vlm(name, vlm_value)
                     conflicts.append(_conflict(name, kie_value, vlm_value, vlm_value, "vlm", False,
-                                               f"Dùng VLM vì có bằng chứng: “{evidence}”"))
+                                               f"KIE yếu + VLM có bằng chứng, dùng VLM (bằng chứng: “{evidence}”)"))
                 else:
                     keep_kie(name, "kie")
                     rejected.append({"field": name, "reason": "VLM không có bằng chứng"})
@@ -235,7 +235,7 @@ def reconcile(
                 adopt_vlm(name, vlm_value)
             else:
                 sources[name] = "none"
-                rejected.append({"field": name, "reason": "VLM thiếu bằng chứng"})
+                rejected.append({"field": name, "reason": "VLM thiếu bằng chứng cho trường trống ở KIE"})
         else:
             sources[name] = "none"
 
@@ -259,20 +259,21 @@ def reconcile(
             elif strong_but_contradicted:
                 adopt_vlm(name, vlm_value)
                 conflicts.append(_conflict(name, kie_value, vlm_value, vlm_value, "vlm", False,
-                                           "Khối tiền KIE tự mâu thuẫn, dùng tổng VLM (cần soát)"))
+                                           "Khối tiền KIE tự mâu thuẫn (tạm tính+thuế-giảm khác tổng) "
+                                           "dù tin cậy cao, dùng tổng của VLM, cần người duyệt"))
             elif vlm_conf.get(name, 1.0) < MIN_VLM_ACCEPT_CONF:
                 keep_kie(name, "kie")
-                rejected.append({"field": name, "reason": "VLM tin cậy thấp"})
+                rejected.append({"field": name, "reason": "VLM tin cậy quá thấp"})
             else:
                 adopt_vlm(name, vlm_value)
                 conflicts.append(_conflict(name, kie_value, vlm_value, vlm_value, "vlm", False,
-                                           "KIE yếu, dùng VLM (cần soát)"))
+                                           "KIE yếu + VLM khác số tiền, dùng VLM, cần người duyệt"))
         elif kie_present:
             keep_kie(name, "kie")
         elif vlm_present:
             if vlm_conf.get(name, 1.0) < MIN_VLM_ACCEPT_CONF:
                 sources[name] = "none"
-                rejected.append({"field": name, "reason": "VLM tin cậy thấp"})
+                rejected.append({"field": name, "reason": "VLM tin cậy quá thấp cho trường trống"})
             else:
                 adopt_vlm(name, vlm_value)
         else:
@@ -286,12 +287,12 @@ def reconcile(
         elif _strong(kie_details.get("timestamp")):
             keep_kie("timestamp", "kie")
             conflicts.append(_conflict("timestamp", kie_ts.isoformat(), vlm_ts.isoformat(),
-                                       kie_ts.isoformat(), "kie", True, "KIE đủ tin cậy, giữ KIE"))
+                                       kie_ts.isoformat(), "kie", True, "Thời gian KIE đủ tin cậy - giữ KIE"))
         elif vlm_evidence.get("timestamp"):
             adopt_vlm("timestamp", vlm_ts)
             conflicts.append(_conflict("timestamp", kie_ts.isoformat(), vlm_ts.isoformat(),
                                        vlm_ts.isoformat(), "vlm", False,
-                                       "KIE yếu, dùng VLM (cần soát)"))
+                                       "KIE yếu + VLM có bằng chứng, dùng VLM, cần người duyệt"))
         else:
             keep_kie("timestamp", "kie")
             rejected.append({"field": "timestamp", "reason": "VLM thiếu bằng chứng"})
@@ -312,7 +313,7 @@ def reconcile(
         if vlm_items and not _items_equivalent(kie_items, vlm_items):
             conflicts.append(_conflict("items", f"{len(kie_items)} dòng (KIE)",
                                        f"{len(vlm_items)} dòng (VLM)", "KIE", "kie", True,
-                                       "KIE đã có dòng hàng, giữ KIE"))
+                                       "KIE đã có lưới hàng hóa - giữ KIE"))
     elif vlm_items:
         chosen_payload["items"] = [item.model_dump() for item in vlm_items]
         sources["items"] = "vlm"
@@ -445,7 +446,7 @@ class HybridPipeline:
             }
             if not available:
                 hybrid_notes.append(
-                    "VLM dự phòng chưa khả dụng"
+                    "Hybrid: cần VLM dự phòng nhưng chưa khả dụng"
                     + (f" ({reason})" if reason else "")
                     + ", giữ kết quả OCR+KIE."
                 )
@@ -453,7 +454,7 @@ class HybridPipeline:
             else:
                 aligned_path = self._aligned_artifact(base_response.aligned_image_url)
                 if aligned_path is None:
-                    hybrid_notes.append("Không có ảnh đã căn chỉnh, bỏ qua VLM dự phòng.")
+                    hybrid_notes.append("Hybrid: không tìm thấy ảnh đã căn chỉnh để chạy VLM, giữ OCR+KIE.")
                 else:
                     vlm_triggered = True
                     import time as _time
@@ -472,12 +473,12 @@ class HybridPipeline:
                         for name in result.vlm_accepted:
                             sources[name] = "vlm"
                         for item in result.vlm_rejected:
-                            hybrid_notes.append(f"Bỏ qua giá trị VLM ở “{item['field']}”: {item['reason']}.")
+                            hybrid_notes.append(f"Hybrid: bỏ qua giá trị VLM cho “{item['field']}”: {item['reason']}.")
                     except Exception as exc:
                         timings["vlm_ms"] = round((_time.perf_counter() - step) * 1000, 1)
                         vlm_triggered = False
                         vlm_error = str(exc)
-                        hybrid_notes.append("VLM dự phòng lỗi, giữ kết quả OCR+KIE.")
+                        hybrid_notes.append(f"Hybrid: VLM dự phòng lỗi ({exc}), giữ kết quả OCR+KIE.")
                     vlm_note["triggered"] = vlm_triggered
                     vlm_note["error"] = vlm_error
                     vlm_note.update(self._vlm_stats())
@@ -488,19 +489,20 @@ class HybridPipeline:
         status = validation.status
         warning_messages = base_warnings + hybrid_notes + list(validation.warnings)
         for conflict in conflicts:
-            source_label = "VLM" if conflict["chosen_source"] == "vlm" else "OCR+KIE"
             if conflict.get("resolved"):
                 warning_messages.append(
-                    f"{conflict['field']}: KIE “{conflict['kie_value']}” khác VLM “{conflict['vlm_value']}” – giữ {source_label}."
+                    f"Hybrid: bất đồng đã xử lý ở {conflict['field']}, KIE “{conflict['kie_value']}” vs "
+                    f"VLM “{conflict['vlm_value']}”; giữ {conflict['chosen_source'].upper()} theo quy tắc."
                 )
             else:
                 warning_messages.append(
-                    f"{conflict['field']}: xung đột KIE “{conflict['kie_value']}” vs VLM “{conflict['vlm_value']}” – tạm dùng {source_label}, cần soát."
+                    f"Hybrid: xung đột cần soát ở {conflict['field']}, KIE “{conflict['kie_value']}” vs "
+                    f"VLM “{conflict['vlm_value']}”; tạm dùng {conflict['chosen_source'].upper()}."
                 )
         if any(not conflict.get("resolved") for conflict in conflicts):
             status = "NEEDS_REVIEW"
         if vlm_triggered and assessment.triggers:
-            warning_messages.append("Đã chạy VLM dự phòng vì: " + assessment.describe() + ".")
+            warning_messages.append("Hybrid: VLM dự phòng đã chạy vì " + assessment.describe() + ".")
 
         engine_info = dict(base_response.engine or {})
         engine_info["vlm"] = {

@@ -58,7 +58,6 @@ a { color: inherit; text-decoration: none; }
 .brand { display: flex; align-items: center; gap: 12px; }
 .brand-mark { display: grid; place-items: center; width: 36px; height: 36px; background: var(--blue); color: #fff; border-radius: 8px; font-weight: 800; font-size: 20px; }
 .brand strong { display: block; font-size: 13px; letter-spacing: .08em; }
-.brand-sub { display: block; font-size: 10px; letter-spacing: .04em; color: var(--ink-secondary); }
 .top-actions, .heading-actions { display: flex; align-items: center; gap: 14px; }
 .api-status { display: flex; align-items: center; gap: 8px; color: var(--ink-secondary); font-size: 12px; }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--status-warning); }

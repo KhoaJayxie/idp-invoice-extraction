@@ -16,7 +16,7 @@ initialize_database()
 app = FastAPI(
     title=settings.app_name,
     version="1.0.0",
-    description="API trích xuất thông tin hóa đơn tiếng Việt (OCR + KIE + VLM)",
+    description="Vietnamese invoice Intelligent Document Processing API",
 )
 origins = settings.cors_origin_list
 app.add_middleware(

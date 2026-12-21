@@ -9,7 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 class Settings(BaseSettings):
-    app_name: str = "Trích xuất hóa đơn Việt"
+    app_name: str = "Vietnamese Invoice IDP"
     database_url: str = f"sqlite:///{(PROJECT_ROOT / 'data' / 'idp_invoice.db').as_posix()}"
     pipeline_mode: Literal["heuristic", "ocr_kie", "vlm", "hybrid"] = "heuristic"
     vlm_provider: str = "mock"

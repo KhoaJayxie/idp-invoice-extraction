@@ -459,8 +459,6 @@
     items: "Dòng hàng hóa",
   };
 
-  const SEVERITY_LABELS = { critical: "Lỗi nghiêm trọng", error: "Lỗi", warning: "Cảnh báo", info: "Thông tin" };
-
   function fieldForBox(index) {
     if (index < 0) return null;
     return Object.entries(state.fieldDetails || {}).find(([, detail]) =>
@@ -500,12 +498,9 @@
       const title = document.createElement("strong"); title.textContent = FIELD_LABELS[field] || field;
       const value = document.createElement("span"); value.className = "field-review-value"; value.textContent = detail.value === undefined ? "-" : String(detail.value);
       const meta = document.createElement("span"); meta.className = "field-review-meta";
+      const confidence = detail.kie_conf === null || detail.kie_conf === undefined ? "VLM (chưa chấm điểm)" : `KIE ${percent(detail.kie_conf)}`;
       const source = detail.source || (state.response?.sources || {})[field] || "kie";
-      if (detail.kie_conf === null || detail.kie_conf === undefined) {
-        meta.textContent = detail.method === "vlm_local" ? "Nguồn: VLM cục bộ" : "Nguồn: VLM";
-      } else {
-        meta.textContent = `KIE ${percent(detail.kie_conf)}${source === "kie+vlm" ? " - khớp VLM" : ""}`;
-      }
+      meta.textContent = `${confidence} - ${source.toUpperCase()}${detail.method ? ` - ${detail.method}` : ""}`;
       row.append(title, value, meta);
       row.addEventListener("click", () => {
         const ids = Array.isArray(detail.box_ids) ? detail.box_ids : [];
@@ -623,7 +618,7 @@
     state.validationIssues.forEach((issue) => {
       const item = document.createElement("div");
       item.className = `validation-issue validation-${issue.severity || "warning"}`;
-      item.textContent = `${SEVERITY_LABELS[issue.severity] || "Cảnh báo"} - ${issue.field}: ${issue.message}`;
+      item.textContent = `${String(issue.severity || "warning").toUpperCase()} - ${issue.field}: ${issue.message}`;
       target.append(item);
     });
   }
@@ -637,16 +632,17 @@
     const reasons = result.fallback_reasons || [];
     const chips = [];
     if (result.vlm_triggered) {
-      chips.push(`Đã chạy thêm VLM${reasons.length ? `: ${reasons.join("; ")}` : ""}`);
+      chips.push(`VLM dự phòng: ĐÃ CHẠY${reasons.length ? ` - ${reasons.join("; ")}` : ""}`);
     } else if (reasons.length) {
-      chips.push(`VLM dự phòng không chạy: ${reasons.join("; ")}`);
+      chips.push(`VLM dự phòng: không chạy (${reasons.join("; ")})`);
     }
     const vlmFields = Object.entries(sources).filter(([, source]) => source === "vlm").map(([field]) => field);
     const agreedFields = Object.entries(sources).filter(([, source]) => source === "kie+vlm").map(([field]) => field);
-    if (vlmFields.length) chips.push(`Lấy từ VLM: ${vlmFields.join(", ")}`);
+    if (vlmFields.length) chips.push(`Trường lấy từ VLM: ${vlmFields.join(", ")}`);
     if (agreedFields.length) chips.push(`KIE và VLM khớp nhau: ${agreedFields.join(", ")}`);
     conflicts.forEach((conflict) => {
-      chips.push(`${conflict.field}: KIE “${conflict.kie_value}” khác VLM “${conflict.vlm_value}” – giữ ${conflict.chosen_source === "vlm" ? "VLM" : "OCR+KIE"}${conflict.resolved ? "" : " (cần soát)"}`);
+      const state = conflict.resolved ? "đã xử lý" : "CẦN SOÁT";
+      chips.push(`Bất đồng ${conflict.field} (${state}): KIE “${conflict.kie_value}” vs VLM “${conflict.vlm_value}”, giữ ${String(conflict.chosen_source).toUpperCase()}`);
     });
     if (!chips.length) return;
     chips.forEach((message) => {
@@ -933,7 +929,7 @@
     $("pipeline-mode").addEventListener("change", () => {
       const mode = $("pipeline-mode").value;
       if (mode === "vlm") showToast("VLM cần cấu hình API key trong .env (hoặc provider local).");
-      if (mode === "hybrid") showToast("Chế độ kết hợp: chạy OCR+KIE trước, VLM chỉ chạy khi thiếu dữ liệu hoặc tổng không khớp.");
+      if (mode === "hybrid") showToast("Hybrid: chạy OCR+KIE trước; VLM cục bộ chỉ chạy khi thiếu dữ liệu/lỗi validation.");
     });
   }
 
